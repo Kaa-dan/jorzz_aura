@@ -18,6 +18,7 @@ const presets: Record<string, { name: string; values: string[] }> = {
 
 export function ProductForm({ product }: { product?: AdminProduct }) {
   const [state, action, pending] = useActionState(saveProduct, undefined);
+  const [uploading, setUploading] = useState(false);
   const p = product;
 
   const [category, setCategory] = useState<string>(p?.category ?? "necklaces");
@@ -55,6 +56,7 @@ export function ProductForm({ product }: { product?: AdminProduct }) {
       <Card title="Photos" description="The first photo is the main one on the shop. Drag in several angles: front, side, on the body, in the box.">
         <ImageUploader
           name="images"
+          onBusyChange={setUploading}
           initial={p?.images ?? (p?.image ? [p.image] : [])}
           hint={renders.length ? "No photos yet: the shop is showing the studio render for this piece. Upload photos to replace it." : "JPG, PNG or WebP. Large photos are resized to 2000px automatically."}
         />
@@ -126,7 +128,7 @@ export function ProductForm({ product }: { product?: AdminProduct }) {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <label className={labelCls}>SKU<input name="sku" defaultValue={p?.sku} placeholder="JA-NK-001" className={inputCls} /></label>
           <label className={labelCls}>Supplier<input name="supplier" defaultValue={p?.supplier} className={inputCls} /></label>
-          <label className={labelCls}>Weight (g)<input name="weightGrams" type="number" inputMode="decimal" min={0} step="0.1" defaultValue={p?.weightGrams} className={inputCls} /></label>
+          <label className={labelCls}>Weight (g)<input name="weightGrams" type="number" inputMode="decimal" min={0} step="any" defaultValue={p?.weightGrams} className={inputCls} /></label>
           <label className={labelCls}>
             Low-stock alert at
             <input name="lowStockAt" type="number" inputMode="numeric" min={0} defaultValue={p?.lowStockAt ?? DEFAULT_LOW_STOCK} className={inputCls} />
@@ -225,8 +227,8 @@ export function ProductForm({ product }: { product?: AdminProduct }) {
       </Card>
 
       <div className="pb-safe fixed inset-x-0 bottom-0 z-10 flex items-center gap-3 border-t border-line bg-ivory/95 px-4 pt-3 backdrop-blur sm:static sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
-        <button type="submit" disabled={pending} className="btn btn-dark flex-1 disabled:opacity-60 sm:flex-none">
-          {pending ? "Saving…" : p ? "Save changes" : "Create product"}
+        <button type="submit" disabled={pending || uploading} className="btn btn-dark flex-1 disabled:opacity-60 sm:flex-none">
+          {uploading ? "Uploading photos…" : pending ? "Saving…" : p ? "Save changes" : "Create product"}
         </button>
         <Link href="/admin/products" className="btn btn-outline">Cancel</Link>
         <div className="hidden sm:block"><FormStatus state={state} /></div>

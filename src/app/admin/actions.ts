@@ -73,7 +73,6 @@ export async function logout() {
 const lines = (v: string) => v.split("\n").map((s) => s.trim()).filter(Boolean);
 const blankToUndefined = (v: unknown) => (v === "" || v == null ? undefined : v);
 const optionalInt = (min = 0) => z.preprocess(blankToUndefined, z.coerce.number().int().min(min).optional());
-const optionalMoney = z.preprocess(blankToUndefined, z.coerce.number().min(0).max(10_000_000).optional());
 /** <input type="datetime-local"> values are in India time. */
 const optionalDate = z.preprocess(
   (v) => (typeof v === "string" && v ? new Date(`${v}:00+05:30`) : undefined),
@@ -100,33 +99,54 @@ const idOf = (fd: FormData) => {
 
 // ---- Products --------------------------------------------------------------
 
+// Every rule names its field, so the admin can tell what to fix.
+const text = (label: string, max: number) => z.string().trim().max(max, `${label} is too long (${max} characters at most).`);
+const requiredText = (label: string, max: number) => text(label, max).min(2, `${label} is required.`);
+const wholeNumber = (label: string, max: number) =>
+  z.coerce
+    .number(`${label} must be a number.`)
+    .int(`${label} must be a whole number.`)
+    .min(0, `${label} can't be negative.`)
+    .max(max, `${label} is too high.`);
+/** Optional amount: blank and 0 both mean "not set". */
+const blankOrZero = (v: unknown) => (v == null || String(v).trim() === "" || Number(v) === 0 ? undefined : v);
+
 const productSchema = z.object({
-  name: z.string().trim().min(2, "Name is required.").max(100),
+  name: requiredText("Name", 100),
   slug: z
     .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Enter a URL slug using English letters or numbers, e.g. butterfly-necklace."),
-  category: z.enum(categorySlugs as [CategorySlug, ...CategorySlug[]]),
-  price: z.coerce.number().int("Selling price must be a whole number of rupees.").positive("Selling price must be greater than 0."),
-  compareAtPrice: optionalInt(1),
-  costPrice: optionalMoney,
-  sku: z.string().trim().max(40),
-  supplier: z.string().trim().max(80),
-  weightGrams: z.preprocess(blankToUndefined, z.coerce.number().positive().max(5000).optional()),
-  lowStockAt: z.coerce.number().int().min(0).max(1000),
-  stock: z.coerce.number().int().min(0, "Stock can't be negative."),
-  short: z.string().trim().min(2, "Short description is required.").max(140),
-  description: z.string().trim().min(2, "Description is required.").max(2000),
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Enter a URL slug using English letters or numbers, e.g. butterfly-necklace.")
+    .max(120, "URL slug is too long (120 characters at most)."),
+  category: z.enum(categorySlugs as [CategorySlug, ...CategorySlug[]], "Choose a category."),
+  price: z.coerce
+    .number("Selling price must be a number.")
+    .int("Selling price must be a whole number of rupees.")
+    .positive("Selling price must be greater than 0.")
+    .max(10_000_000, "Selling price is too high."),
+  compareAtPrice: z.preprocess(blankOrZero, wholeNumber("MRP", 10_000_000).optional()),
+  costPrice: z.preprocess(
+    blankToUndefined,
+    z.coerce.number("Cost price must be a number.").min(0, "Cost price can't be negative.").max(10_000_000, "Cost price is too high.").optional(),
+  ),
+  sku: text("SKU", 40),
+  supplier: text("Supplier", 80),
+  weightGrams: z.preprocess(
+    blankOrZero,
+    z.coerce.number("Weight must be a number.").positive("Weight can't be negative.").max(5000, "Weight must be 5000 g or less.").optional(),
+  ),
+  lowStockAt: wholeNumber("Low-stock alert", 1000),
+  stock: wholeNumber("Stock", 1_000_000),
+  short: requiredText("Short description", 140),
+  description: requiredText("Description", 5000),
   details: z.string().transform(lines),
-  optionName: z.string().trim().max(30),
+  optionName: text("Option name", 30),
   variants: z
-    .array(z.object({ value: z.string().trim().min(1).max(20), stock: z.coerce.number().int().min(0, "Stock can't be negative.") }))
-    .max(30),
+    .array(z.object({ value: text("Each size or length", 20), stock: wholeNumber("Stock for each size or length", 1_000_000) }))
+    .max(30, "Up to 30 sizes or lengths per product."),
   /** Separate stock per option value, or one shared count. */
   trackVariants: z.boolean(),
   images: z.array(imageUrl).max(12, "Up to 12 photos per product."),
-  stone: z.enum(["none", "pearl", "zircon", "emerald", "ruby"]),
+  stone: z.enum(["none", "pearl", "zircon", "emerald", "ruby"], "Choose a stone."),
   tint: z.string().regex(/^#[0-9a-f]{6}$/i, "Tint must be a hex colour like #f4ede3."),
   bestseller: z.boolean(),
   isNew: z.boolean(),
@@ -145,10 +165,11 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   const id = get("id");
   const values = all("variantValue");
   const stocks = all("variantStock");
+  // Tidy whatever was typed (spaces, capitals, a pasted product link) instead of rejecting it.
+  const typedSlug = slugify(get("slug").replace(/^.*\/products\//, ""));
   const parsed = productSchema.safeParse({
     name: get("name"),
-    // Tidy whatever was typed (spaces, capitals, a pasted product link) instead of rejecting it.
-    slug: slugify(get("slug").replace(/^.*\/products\//, "")) || slugify(get("name")),
+    slug: typedSlug || slugify(get("name")),
     category: get("category"),
     price: get("price"),
     compareAtPrice: get("compareAtPrice"),
@@ -171,10 +192,12 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     isNew: formData.get("isNew") === "on",
     active: formData.get("active") === "on",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
-  const { optionName, variants, trackVariants, compareAtPrice, costPrice, sku, supplier, weightGrams, images, ...rest } = parsed.data;
-  if (compareAtPrice && compareAtPrice <= rest.price) {
-    return { error: "MRP / compare-at price must be higher than the selling price (or left empty)." };
+  if (!parsed.success) return { error: [...new Set(parsed.error.issues.map((i) => i.message))].join(" ") };
+  const { optionName, variants, trackVariants, compareAtPrice: mrp, costPrice, sku, supplier, weightGrams, images, ...rest } = parsed.data;
+  // MRP equal to the selling price simply means there is no discount to show.
+  const compareAtPrice = mrp === rest.price ? undefined : mrp;
+  if (compareAtPrice && compareAtPrice < rest.price) {
+    return { error: "MRP must be higher than the selling price (or left empty)." };
   }
   if (variants.length && !optionName) return { error: "Give the option a name, e.g. Size or Length." };
   if (new Set(variants.map((v) => v.value.toLowerCase())).size !== variants.length) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const MAX_EDGE = 2000;
 
@@ -45,12 +45,15 @@ export function ImageUploader({
   max = 12,
   aspect = "aspect-[4/5]",
   hint,
+  onBusyChange,
 }: {
   name: string;
   initial?: string[];
   max?: number;
   aspect?: string;
   hint?: string;
+  /** Told when uploads start and finish, so the form can wait for them. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [urls, setUrls] = useState(initial);
   const [pending, setPending] = useState(0);
@@ -58,6 +61,8 @@ export function ImageUploader({
   const [over, setOver] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const room = max - urls.length - pending;
+  const busy = pending > 0;
+  useEffect(() => onBusyChange?.(busy), [busy, onBusyChange]);
 
   async function add(files: File[]) {
     setError(null);
