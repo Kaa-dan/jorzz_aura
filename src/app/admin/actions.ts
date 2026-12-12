@@ -106,7 +106,7 @@ const productSchema = z.object({
     .string()
     .trim()
     .toLowerCase()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug can only use lowercase letters, numbers and dashes."),
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Enter a URL slug using English letters or numbers, e.g. butterfly-necklace."),
   category: z.enum(categorySlugs as [CategorySlug, ...CategorySlug[]]),
   price: z.coerce.number().int("Selling price must be a whole number of rupees.").positive("Selling price must be greater than 0."),
   compareAtPrice: optionalInt(1),
@@ -133,8 +133,9 @@ const productSchema = z.object({
   active: z.boolean(),
 });
 
+/** "Café Necklace " -> "cafe-necklace" */
 function slugify(s: string) {
-  return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }
 
 export async function saveProduct(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -146,7 +147,8 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
   const stocks = all("variantStock");
   const parsed = productSchema.safeParse({
     name: get("name"),
-    slug: get("slug") || slugify(get("name")),
+    // Tidy whatever was typed (spaces, capitals, a pasted product link) instead of rejecting it.
+    slug: slugify(get("slug").replace(/^.*\/products\//, "")) || slugify(get("name")),
     category: get("category"),
     price: get("price"),
     compareAtPrice: get("compareAtPrice"),

@@ -80,7 +80,7 @@ export function ProductForm({ product }: { product?: AdminProduct }) {
           </label>
           <label className={labelCls}>
             URL slug<input name="slug" defaultValue={p?.slug} placeholder="made from the name" className={inputCls} />
-            <span className={hintCls}>jorzzaura.com/products/<b>slug</b></span>
+            <span className={hintCls}>jorzzaura.com/products/<b>slug</b>. Leave empty to use the name; spaces become dashes.</span>
           </label>
         </div>
       </Card>
