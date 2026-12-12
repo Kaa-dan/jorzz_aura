@@ -1,0 +1,600 @@
+"use server";
+
+import { ObjectId } from "mongodb";
+import { updateTag } from "next/cache";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { hashPassword, verifyPassword } from "@/lib/password";
+import { categorySlugs, type CategorySlug } from "@/lib/products";
+import { assertAdminHost, requireAdmin } from "@/lib/server/auth";
+import { PRODUCTS_TAG } from "@/lib/server/catalog";
+import { CONTENT_TAG } from "@/lib/server/content";
+import { normalizeCode } from "@/lib/server/coupons";
+import { collections, type OrderStatus, type ProductDoc, type StockReason } from "@/lib/server/db";
+import { logMoves, releaseStock } from "@/lib/server/orders";
+import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession } from "@/lib/session-token";
+import { formatCost } from "@/lib/site";
+
+export type FormState = { error?: string; message?: string } | undefined;
+
+// ---- Auth ------------------------------------------------------------------
+
+const MAX_ATTEMPTS = 5;
+const LOCK_MINUTES = 15;
+let dummyHash: Promise<string> | undefined;
+
+export async function login(_prev: FormState, formData: FormData): Promise<FormState> {
+  await assertAdminHost();
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const password = String(formData.get("password") ?? "");
+  const fail = { error: "Incorrect email or password." };
+  if (!email || !password) return fail;
+
+  const { admins } = await collections();
+  const admin = await admins.findOne({ email });
+  if (!admin) {
+    // Spend the same time as a real check so emails can't be probed by timing.
+    await verifyPassword(password, await (dummyHash ??= hashPassword("not-a-real-password")));
+    return fail;
+  }
+  if (admin.lockedUntil && admin.lockedUntil > new Date()) {
+    return { error: `Too many attempts. Try again in ${LOCK_MINUTES} minutes.` };
+  }
+  if (!(await verifyPassword(password, admin.passwordHash))) {
+    const attempts = (admin.failedLogins ?? 0) + 1;
+    await admins.updateOne(
+      { _id: admin._id },
+      attempts >= MAX_ATTEMPTS
+        ? { $set: { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) } }
+        : { $set: { failedLogins: attempts } },
+    );
+    return fail;
+  }
+
+  await admins.updateOne({ _id: admin._id }, { $set: { failedLogins: 0 }, $unset: { lockedUntil: "" } });
+  (await cookies()).set(SESSION_COOKIE, await signSession(admin._id.toHexString(), admin.email), {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+    maxAge: SESSION_TTL_SECONDS,
+  });
+  redirect("/admin");
+}
+
+export async function logout() {
+  (await cookies()).delete(SESSION_COOKIE);
+  redirect("/admin/login");
+}
+
+// ---- Shared ----------------------------------------------------------------
+
+const lines = (v: string) => v.split("\n").map((s) => s.trim()).filter(Boolean);
+const blankToUndefined = (v: unknown) => (v === "" || v == null ? undefined : v);
+const optionalInt = (min = 0) => z.preprocess(blankToUndefined, z.coerce.number().int().min(min).optional());
+const optionalMoney = z.preprocess(blankToUndefined, z.coerce.number().min(0).max(10_000_000).optional());
+/** <input type="datetime-local"> values are in India time. */
+const optionalDate = z.preprocess(
+  (v) => (typeof v === "string" && v ? new Date(`${v}:00+05:30`) : undefined),
+  z.date().optional().refine((d) => !d || !Number.isNaN(d.getTime()), "Enter a valid date."),
+);
+const imageUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((v) => /^\/media\/[0-9a-f]{24}\.(webp|jpg|png|avif)$/.test(v) || /^\/[\w\-./]+$/.test(v) || /^https:\/\//.test(v), "Invalid image.");
+const link = z
+  .string()
+  .trim()
+  .max(300)
+  .refine((v) => v === "" || (v.startsWith("/") && !v.startsWith("//")) || /^https:\/\//.test(v), "Links must start with / or https://");
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+/** $unset spec for the given fields. */
+const unsetFields = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, "" as const]));
+const idOf = (fd: FormData) => {
+  const id = String(fd.get("id") ?? "");
+  return ObjectId.isValid(id) ? new ObjectId(id) : null;
+};
+
+// ---- Products --------------------------------------------------------------
+
+const productSchema = z.object({
+  name: z.string().trim().min(2, "Name is required.").max(100),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Slug can only use lowercase letters, numbers and dashes."),
+  category: z.enum(categorySlugs as [CategorySlug, ...CategorySlug[]]),
+  price: z.coerce.number().int("Selling price must be a whole number of rupees.").positive("Selling price must be greater than 0."),
+  compareAtPrice: optionalInt(1),
+  costPrice: optionalMoney,
+  sku: z.string().trim().max(40),
+  supplier: z.string().trim().max(80),
+  weightGrams: z.preprocess(blankToUndefined, z.coerce.number().positive().max(5000).optional()),
+  lowStockAt: z.coerce.number().int().min(0).max(1000),
+  stock: z.coerce.number().int().min(0, "Stock can't be negative."),
+  short: z.string().trim().min(2, "Short description is required.").max(140),
+  description: z.string().trim().min(2, "Description is required.").max(2000),
+  details: z.string().transform(lines),
+  optionName: z.string().trim().max(30),
+  variants: z
+    .array(z.object({ value: z.string().trim().min(1).max(20), stock: z.coerce.number().int().min(0, "Stock can't be negative.") }))
+    .max(30),
+  /** Separate stock per option value, or one shared count. */
+  trackVariants: z.boolean(),
+  images: z.array(imageUrl).max(12, "Up to 12 photos per product."),
+  stone: z.enum(["none", "pearl", "zircon", "emerald", "ruby"]),
+  tint: z.string().regex(/^#[0-9a-f]{6}$/i, "Tint must be a hex colour like #f4ede3."),
+  bestseller: z.boolean(),
+  isNew: z.boolean(),
+  active: z.boolean(),
+});
+
+function slugify(s: string) {
+  return s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+export async function saveProduct(_prev: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const get = (k: string) => String(formData.get(k) ?? "");
+  const all = (k: string) => formData.getAll(k).map(String);
+  const id = get("id");
+  const values = all("variantValue");
+  const stocks = all("variantStock");
+  const parsed = productSchema.safeParse({
+    name: get("name"),
+    slug: get("slug") || slugify(get("name")),
+    category: get("category"),
+    price: get("price"),
+    compareAtPrice: get("compareAtPrice"),
+    costPrice: get("costPrice"),
+    sku: get("sku"),
+    supplier: get("supplier"),
+    weightGrams: get("weightGrams"),
+    lowStockAt: get("lowStockAt") || "5",
+    stock: get("stock") || "0",
+    short: get("short"),
+    description: get("description"),
+    details: get("details"),
+    optionName: get("optionName"),
+    variants: values.map((value, i) => ({ value, stock: stocks[i] || "0" })).filter((v) => v.value.trim()),
+    trackVariants: formData.get("trackVariants") === "on",
+    images: all("images").filter(Boolean),
+    stone: get("stone") || "none",
+    tint: get("tint") || "#f4ede3",
+    bestseller: formData.get("bestseller") === "on",
+    isNew: formData.get("isNew") === "on",
+    active: formData.get("active") === "on",
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const { optionName, variants, trackVariants, compareAtPrice, costPrice, sku, supplier, weightGrams, images, ...rest } = parsed.data;
+  if (compareAtPrice && compareAtPrice <= rest.price) {
+    return { error: "MRP / compare-at price must be higher than the selling price (or left empty)." };
+  }
+  if (variants.length && !optionName) return { error: "Give the option a name, e.g. Size or Length." };
+  if (new Set(variants.map((v) => v.value.toLowerCase())).size !== variants.length) {
+    return { error: "Each option value can only be listed once." };
+  }
+
+  const hasOption = variants.length > 0;
+  const hasVariants = hasOption && trackVariants;
+  const stock = hasVariants ? variants.reduce((n, v) => n + v.stock, 0) : rest.stock;
+  const doc: Omit<ProductDoc, "_id" | "createdAt"> = {
+    ...rest,
+    stock,
+    compareAtPrice,
+    costPrice: costPrice != null ? round2(costPrice) : undefined,
+    sku: sku || undefined,
+    supplier: supplier || undefined,
+    weightGrams,
+    images,
+    image: images[0],
+    option: hasOption ? { name: optionName, values: variants.map((v) => v.value) } : undefined,
+    variants: hasVariants ? variants : undefined,
+    updatedAt: new Date(),
+  };
+
+  const { products } = await collections();
+  const clash = await products.findOne({ slug: doc.slug }, { projection: { _id: 1 } });
+  if (clash && clash._id.toHexString() !== id) return { error: `Another product already uses the slug "${doc.slug}".` };
+  if (sku) {
+    const skuClash = await products.findOne({ sku }, { projection: { _id: 1 } });
+    if (skuClash && skuClash._id.toHexString() !== id) return { error: `Another product already uses the SKU "${sku}".` };
+  }
+
+  // Stock typed into this form is logged, so the inventory history stays complete.
+  const before = id && ObjectId.isValid(id) ? await products.findOne({ _id: new ObjectId(id) }) : null;
+  if (id && !before) return { error: "Unknown product." };
+  const _id = before?._id ?? new ObjectId();
+  const moves = stockDiff(before, doc).map((m) => ({
+    ...m,
+    productId: _id,
+    slug: doc.slug,
+    name: doc.name,
+    reason: (before ? "adjustment" : "initial") as StockReason,
+    note: !before
+      ? undefined
+      : !!before.variants?.length !== !!doc.variants?.length
+        ? doc.variants?.length
+          ? `Switched to stock per ${doc.option?.name.toLowerCase() ?? "option"}`
+          : "Switched to one shared stock count"
+        : "Edited in product form",
+    unitCost: before ? undefined : doc.costPrice,
+    by: admin.email,
+  }));
+
+  if (before) {
+    const unset = unsetFields(
+      (["compareAtPrice", "costPrice", "sku", "supplier", "weightGrams", "option", "variants", "image"] as const).filter((k) => doc[k] === undefined),
+    );
+    const set = Object.fromEntries(Object.entries(doc).filter(([, v]) => v !== undefined));
+    await products.updateOne({ _id }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+  } else {
+    await products.insertOne({ ...doc, _id, createdAt: new Date() });
+  }
+  await logMoves(moves);
+  updateTag(PRODUCTS_TAG);
+  redirect("/admin/products");
+}
+
+/** Stock changes between the saved product and the form, per option value. */
+function stockDiff(before: ProductDoc | null, after: Pick<ProductDoc, "stock" | "variants">) {
+  const count = (p: Pick<ProductDoc, "stock" | "variants"> | null) =>
+    new Map<string, number>(p?.variants?.length ? p.variants.map((v) => [v.value, v.stock]) : p ? [["", p.stock]] : []);
+  const a = count(before);
+  const b = count(after);
+  const keys = new Set([...a.keys(), ...b.keys()]);
+  return [...keys]
+    .map((k) => ({ variant: k || undefined, delta: (b.get(k) ?? 0) - (a.get(k) ?? 0), after: b.get(k) ?? 0 }))
+    .filter((m) => m.delta !== 0);
+}
+
+export async function deleteProduct(formData: FormData) {
+  await requireAdmin();
+  const _id = idOf(formData);
+  if (_id) {
+    const { products } = await collections();
+    await products.deleteOne({ _id });
+    updateTag(PRODUCTS_TAG);
+  }
+  redirect("/admin/products");
+}
+
+// ---- Inventory -------------------------------------------------------------
+
+const receiveSchema = z.object({
+  unitCost: z.coerce.number().min(0, "Cost can't be negative.").max(10_000_000),
+  supplier: z.string().trim().max(80),
+  note: z.string().trim().max(200),
+  lines: z.array(z.object({ variant: z.string(), qty: z.coerce.number().int().min(0, "Quantities can't be negative.").max(100_000) })),
+});
+
+/** Records a purchase: adds stock and updates the weighted average cost. */
+export async function receiveStock(_prev: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const _id = idOf(formData);
+  if (!_id) return { error: "Unknown product." };
+  const variants = formData.getAll("variant").map(String);
+  const qtys = formData.getAll("qty").map(String);
+  const parsed = receiveSchema.safeParse({
+    unitCost: formData.get("unitCost") || "",
+    supplier: formData.get("supplier") ?? "",
+    note: formData.get("note") ?? "",
+    lines: variants.map((variant, i) => ({ variant, qty: qtys[i] || "0" })),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const { unitCost, supplier, note } = parsed.data;
+  const lines = parsed.data.lines.filter((l) => l.qty > 0);
+  const total = lines.reduce((n, l) => n + l.qty, 0);
+  if (!total) return { error: "Enter how many pieces you received." };
+
+  const { products } = await collections();
+  const p = await products.findOne({ _id });
+  if (!p) return { error: "Unknown product." };
+
+  const onHand = Math.max(0, p.stock);
+  const avg = p.costPrice != null && onHand > 0 ? (onHand * p.costPrice + total * unitCost) / (onHand + total) : unitCost;
+  const moves = [];
+  for (const l of lines) {
+    const r = await applyDelta(_id, p, l.variant, l.qty);
+    if (r == null) return { error: `Unknown option value "${l.variant}".` };
+    moves.push({ productId: _id, slug: p.slug, name: p.name, variant: l.variant || undefined, delta: l.qty, after: r, reason: "purchase" as const, unitCost, note: note || undefined, by: admin.email });
+  }
+  await products.updateOne({ _id }, { $set: { costPrice: round2(avg), ...(supplier ? { supplier } : {}), updatedAt: new Date() } });
+  await logMoves(moves);
+  updateTag(PRODUCTS_TAG);
+  return { error: undefined, message: `Added ${total} ${total === 1 ? "piece" : "pieces"}. Average cost is now ${formatCost(round2(avg))}.` };
+}
+
+const adjustSchema = z.object({
+  variant: z.string(),
+  mode: z.enum(["add", "remove", "set"]),
+  qty: z.coerce.number().int().min(0).max(100_000),
+  reason: z.enum(["adjustment", "damaged", "lost", "return"]),
+  note: z.string().trim().max(200),
+});
+
+/** Corrects stock: a recount, damaged or lost pieces, or a customer return. */
+export async function adjustStock(_prev: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const _id = idOf(formData);
+  if (!_id) return { error: "Unknown product." };
+  const parsed = adjustSchema.safeParse({
+    variant: formData.get("variant") ?? "",
+    mode: formData.get("mode"),
+    qty: formData.get("qty") || "0",
+    reason: formData.get("reason"),
+    note: formData.get("note") ?? "",
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const { variant, mode, qty, reason, note } = parsed.data;
+
+  const { products } = await collections();
+  const p = await products.findOne({ _id });
+  if (!p) return { error: "Unknown product." };
+  const current = variant && p.variants?.length ? p.variants.find((v) => v.value === variant)?.stock : p.stock;
+  if (current == null) return { error: `Unknown option value "${variant}".` };
+  const delta = mode === "set" ? qty - current : mode === "add" ? qty : -qty;
+  if (!delta) return { error: "That doesn't change the stock." };
+  if (current + delta < 0) return { error: `Only ${current} in stock; you can't remove ${-delta}.` };
+
+  const after = await applyDelta(_id, p, variant, delta);
+  await logMoves([{ productId: _id, slug: p.slug, name: p.name, variant: variant || undefined, delta, after: after ?? undefined, reason, note: note || undefined, by: admin.email }]);
+  updateTag(PRODUCTS_TAG);
+  return { error: undefined, message: `Stock is now ${after}.` };
+}
+
+/** Moves stock for one option value (or the product), keeping the total in step. Returns the new count. */
+async function applyDelta(_id: ObjectId, p: ProductDoc, variant: string, delta: number) {
+  const { products } = await collections();
+  if (variant && p.variants?.length) {
+    const doc = await products.findOneAndUpdate(
+      { _id, "variants.value": variant },
+      { $inc: { "variants.$.stock": delta, stock: delta } },
+      { returnDocument: "after", projection: { variants: 1 } },
+    );
+    return doc?.variants?.find((v) => v.value === variant)?.stock ?? null;
+  }
+  const doc = await products.findOneAndUpdate({ _id }, { $inc: { stock: delta } }, { returnDocument: "after", projection: { stock: 1 } });
+  return doc?.stock ?? null;
+}
+
+// ---- Offers ----------------------------------------------------------------
+
+const couponSchema = z
+  .object({
+    code: z
+      .string()
+      .transform(normalizeCode)
+      .pipe(z.string().regex(/^[A-Z0-9_-]{3,20}$/, "Codes are 3 to 20 letters, numbers, - or _.")),
+    description: z.string().trim().max(80),
+    type: z.enum(["percent", "flat", "free_shipping"]),
+    value: z.coerce.number().int().min(0),
+    minSubtotal: z.coerce.number().int().min(0),
+    maxDiscount: optionalInt(1),
+    startsAt: optionalDate,
+    endsAt: optionalDate,
+    usageLimit: optionalInt(1),
+    perCustomer: optionalInt(1),
+    active: z.boolean(),
+    featured: z.boolean(),
+  })
+  .superRefine((c, ctx) => {
+    if (c.type === "percent" && (c.value < 1 || c.value > 90)) ctx.addIssue({ code: "custom", message: "A percentage must be between 1 and 90." });
+    if (c.type === "flat" && c.value < 1) ctx.addIssue({ code: "custom", message: "Enter how many rupees to take off." });
+    if (c.startsAt && c.endsAt && c.endsAt <= c.startsAt) ctx.addIssue({ code: "custom", message: "The end date must be after the start date." });
+  });
+
+export async function saveCoupon(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const get = (k: string) => String(formData.get(k) ?? "");
+  const parsed = couponSchema.safeParse({
+    code: get("code"),
+    description: get("description"),
+    type: get("type"),
+    value: get("type") === "free_shipping" ? "0" : get("value") || "0",
+    minSubtotal: get("minSubtotal") || "0",
+    maxDiscount: get("type") === "percent" ? get("maxDiscount") : "",
+    startsAt: get("startsAt"),
+    endsAt: get("endsAt"),
+    usageLimit: get("usageLimit"),
+    perCustomer: get("perCustomer"),
+    active: formData.get("active") === "on",
+    featured: formData.get("featured") === "on",
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const c = parsed.data;
+  const _id = idOf(formData);
+  const { coupons } = await collections();
+  const clash = await coupons.findOne({ code: c.code }, { projection: { _id: 1 } });
+  if (clash && !clash._id.equals(_id ?? undefined)) return { error: `The code ${c.code} already exists.` };
+
+  const optional = ["maxDiscount", "startsAt", "endsAt", "usageLimit", "perCustomer"] as const;
+  const set = { ...Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)), updatedAt: new Date() };
+  if (_id) {
+    const unset = unsetFields(optional.filter((k) => c[k] === undefined));
+    await coupons.updateOne({ _id }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+  } else {
+    await coupons.insertOne({ ...c, _id: new ObjectId(), used: 0, createdAt: new Date(), updatedAt: new Date() });
+  }
+  updateTag(CONTENT_TAG);
+  redirect("/admin/offers");
+}
+
+export async function toggleCoupon(formData: FormData) {
+  await requireAdmin();
+  const _id = idOf(formData);
+  if (!_id) return;
+  const { coupons } = await collections();
+  await coupons.updateOne({ _id }, [{ $set: { active: { $not: "$active" }, updatedAt: "$$NOW" } }]);
+  updateTag(CONTENT_TAG);
+}
+
+export async function deleteCoupon(formData: FormData) {
+  await requireAdmin();
+  const _id = idOf(formData);
+  if (_id) {
+    const { coupons } = await collections();
+    await coupons.deleteOne({ _id });
+    updateTag(CONTENT_TAG);
+  }
+  redirect("/admin/offers");
+}
+
+// ---- Storefront: banners and announcements ---------------------------------
+
+const bannerSchema = z
+  .object({
+    eyebrow: z.string().trim().max(60),
+    title: z.string().trim().min(2, "Add a heading.").max(80),
+    subtitle: z.string().trim().max(200),
+    ctaLabel: z.string().trim().max(30),
+    ctaHref: link,
+    image: imageUrl.refine((v) => v.length > 0, "Upload a banner image."),
+    mobileImage: z.union([z.literal(""), imageUrl]),
+    tone: z.enum(["dark", "light"]),
+    active: z.boolean(),
+    startsAt: optionalDate,
+    endsAt: optionalDate,
+  })
+  .superRefine((b, ctx) => {
+    if (b.ctaLabel && !b.ctaHref) ctx.addIssue({ code: "custom", message: "Add a link for the button." });
+    if (b.startsAt && b.endsAt && b.endsAt <= b.startsAt) ctx.addIssue({ code: "custom", message: "The end date must be after the start date." });
+  });
+
+export async function saveBanner(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const get = (k: string) => String(formData.get(k) ?? "");
+  const parsed = bannerSchema.safeParse({
+    eyebrow: get("eyebrow"),
+    title: get("title"),
+    subtitle: get("subtitle"),
+    ctaLabel: get("ctaLabel"),
+    ctaHref: get("ctaHref"),
+    image: formData.getAll("image").map(String)[0] ?? "",
+    mobileImage: formData.getAll("mobileImage").map(String)[0] ?? "",
+    tone: get("tone") || "dark",
+    active: formData.get("active") === "on",
+    startsAt: get("startsAt"),
+    endsAt: get("endsAt"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const b = parsed.data;
+  const fields = {
+    title: b.title,
+    tone: b.tone,
+    image: b.image,
+    active: b.active,
+    eyebrow: b.eyebrow || undefined,
+    subtitle: b.subtitle || undefined,
+    ctaLabel: b.ctaLabel || undefined,
+    ctaHref: b.ctaHref || undefined,
+    mobileImage: b.mobileImage || undefined,
+    startsAt: b.startsAt,
+    endsAt: b.endsAt,
+  };
+  const { banners } = await collections();
+  const _id = idOf(formData);
+  if (_id) {
+    const set = { ...Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)), updatedAt: new Date() };
+    const unset = unsetFields(Object.entries(fields).filter(([, v]) => v === undefined).map(([k]) => k));
+    await banners.updateOne({ _id }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+  } else {
+    const last = await banners.find().sort({ position: -1 }).limit(1).next();
+    await banners.insertOne({ ...fields, _id: new ObjectId(), position: (last?.position ?? 0) + 1, createdAt: new Date(), updatedAt: new Date() });
+  }
+  updateTag(CONTENT_TAG);
+  redirect("/admin/storefront");
+}
+
+export async function deleteBanner(formData: FormData) {
+  await requireAdmin();
+  const _id = idOf(formData);
+  if (_id) {
+    const { banners } = await collections();
+    await banners.deleteOne({ _id });
+    updateTag(CONTENT_TAG);
+  }
+  redirect("/admin/storefront");
+}
+
+/** Swaps a banner with its neighbour, to change the slide order. */
+export async function moveBanner(formData: FormData) {
+  await requireAdmin();
+  const _id = idOf(formData);
+  const dir = formData.get("dir") === "up" ? -1 : 1;
+  if (!_id) return;
+  const { banners } = await collections();
+  const list = await banners.find().sort({ position: 1, createdAt: 1 }).toArray();
+  const i = list.findIndex((b) => b._id.equals(_id));
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  await Promise.all(list.map((b, n) => banners.updateOne({ _id: b._id }, { $set: { position: n + 1 } })));
+  updateTag(CONTENT_TAG);
+}
+
+export async function toggleBanner(formData: FormData) {
+  await requireAdmin();
+  const _id = idOf(formData);
+  if (!_id) return;
+  const { banners } = await collections();
+  await banners.updateOne({ _id }, [{ $set: { active: { $not: "$active" }, updatedAt: "$$NOW" } }]);
+  updateTag(CONTENT_TAG);
+}
+
+export async function saveAnnouncements(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const list = lines(String(formData.get("announcements") ?? ""));
+  if (list.length > 8) return { error: "Up to 8 messages." };
+  const long = list.find((m) => m.length > 90);
+  if (long) return { error: `Keep each message under 90 characters: "${long.slice(0, 40)}…"` };
+  const { settings } = await collections();
+  await settings.updateOne({ _id: "site" }, { $set: { announcements: list, updatedAt: new Date() } }, { upsert: true });
+  updateTag(CONTENT_TAG);
+  return { error: undefined, message: list.length ? "Saved." : "Saved. The default messages will show." };
+}
+
+// ---- Orders ----------------------------------------------------------------
+
+const orderUpdateSchema = z.object({
+  id: z.string().refine((v) => ObjectId.isValid(v)),
+  status: z.enum(["pending_payment", "paid", "confirmed", "shipped", "delivered", "cancelled"]),
+  carrier: z.string().trim().max(40),
+  trackingNumber: z.string().trim().max(60),
+});
+
+export async function updateOrder(_prev: FormState, formData: FormData): Promise<FormState> {
+  const admin = await requireAdmin();
+  const parsed = orderUpdateSchema.safeParse({
+    id: formData.get("id"),
+    status: formData.get("status"),
+    carrier: formData.get("carrier") ?? "",
+    trackingNumber: formData.get("trackingNumber") ?? "",
+  });
+  if (!parsed.success) return { error: "Invalid update." };
+  const { id, status, carrier, trackingNumber } = parsed.data;
+  const { orders } = await collections();
+  const _id = new ObjectId(id);
+
+  const before = await orders.findOneAndUpdate(
+    { _id },
+    {
+      $set: {
+        status: status as OrderStatus,
+        tracking: { carrier: carrier || undefined, number: trackingNumber || undefined },
+        updatedAt: new Date(),
+      },
+    },
+  );
+  if (!before) return { error: "Order not found." };
+
+  // Cancelling an order whose stock was taken puts the stock back, once.
+  if (status === "cancelled" && before.status !== "cancelled" && before.stockCommitted) {
+    if (await releaseStock(before, admin.email)) updateTag(PRODUCTS_TAG);
+  }
+  return { error: undefined };
+}

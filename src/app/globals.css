@@ -1,0 +1,208 @@
+@import "tailwindcss";
+
+/* Jorzz Aura palette: warm ivory, champagne gold, soft blush, espresso ink */
+@theme {
+  --color-ivory: #fbf8f3;
+  --color-cream: #f4ede3;
+  --color-blush: #ecdcd0;
+  --color-gold: #b08d57;
+  --color-gold-dark: #85663a;
+  --color-ink: #2a2320;
+  --color-muted: #6b6058;
+  --color-line: #e6dccf;
+  --color-stone: #ebe2d7;
+  --color-sand: #d9c8b4;
+
+  --ease-lux: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --font-serif: var(--font-cormorant), ui-serif, Georgia, serif;
+  --font-sans: var(--font-jost), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+  /* Anchor jumps land below the sticky header */
+  scroll-padding-top: 5rem;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Even line lengths in headings, no lone last words in body copy */
+h1, h2, h3, .eyebrow {
+  text-wrap: balance;
+}
+p, li, blockquote {
+  text-wrap: pretty;
+}
+
+/* iOS Safari zooms the page into any field under 16px: bump the small ones on touch screens */
+@media (pointer: coarse) {
+  :is(input, select, textarea):is(.text-xs, .text-sm) {
+    font-size: 1rem;
+  }
+}
+
+button,
+a,
+summary,
+label {
+  touch-action: manipulation;
+}
+
+body {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+::selection {
+  background: var(--color-blush);
+}
+
+.eyebrow {
+  font-size: 0.75rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--color-gold-dark);
+}
+
+.btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.9rem 1.75rem;
+  font-size: 0.8rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  transition: background-color 0.35s var(--ease-lux), color 0.35s var(--ease-lux), border-color 0.35s var(--ease-lux);
+}
+/* Tighter buttons on phones so labels stay on one line */
+@media (max-width: 639px) {
+  .btn {
+    padding: 0.9rem 1.25rem;
+    letter-spacing: 0.14em;
+  }
+}
+.btn-dark {
+  background: var(--color-ink);
+  color: var(--color-ivory);
+}
+.btn-dark:hover {
+  background: var(--color-gold-dark);
+}
+.btn-outline {
+  border: 1px solid var(--color-ink);
+  color: var(--color-ink);
+}
+.btn-outline:hover {
+  background: var(--color-ink);
+  color: var(--color-ivory);
+}
+
+.btn-light {
+  background: var(--color-ivory);
+  color: var(--color-ink);
+}
+.btn-light:hover {
+  background: var(--color-ink);
+  color: var(--color-ivory);
+}
+
+/* Underline that draws in from the left on hover */
+.link-u {
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  padding-bottom: 2px;
+  transition: background-size 0.45s var(--ease-lux);
+}
+.link-u:hover,
+.link-u:focus-visible,
+.link-u[aria-current="page"] {
+  background-size: 100% 1px;
+}
+.link-u-on {
+  background-size: 100% 1px;
+}
+
+/* Fixed bars and drawers clear the home indicator on notched phones */
+.pb-safe {
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Images settle in softly instead of popping */
+.img-fade img {
+  animation: img-in 0.9s var(--ease-lux) both;
+}
+@keyframes img-in {
+  from { opacity: 0; transform: scale(1.02); }
+}
+
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
+}
+.fade-up {
+  animation: fade-up 1s var(--ease-lux) both;
+}
+
+/* Sections rise in as they scroll into view, where the browser supports it */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: fade-up linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+
+@keyframes drawer-in {
+  from { transform: translateX(100%); }
+}
+@keyframes drawer-in-left {
+  from { transform: translateX(-100%); }
+}
+@keyframes overlay-in {
+  from { opacity: 0; }
+}
+@keyframes drop-in {
+  from { opacity: 0; transform: translateY(-8px); }
+}
+.drawer-r { animation: drawer-in 0.5s var(--ease-lux); }
+.drawer-l { animation: drawer-in-left 0.5s var(--ease-lux); }
+.overlay-in { animation: overlay-in 0.4s ease; }
+.drop-in { animation: drop-in 0.35s var(--ease-lux); }
+
+details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details[open] .chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
