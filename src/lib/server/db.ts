@@ -99,10 +99,18 @@ export type OrderDoc = {
   shipping: number;
   codFee: number;
   total: number;
+  /** Where it was sold. Missing on website orders. */
+  channel?: "store" | "phone";
+  /** Admin who recorded a store sale or phone order. */
+  createdBy?: string;
+  /** Private note. */
+  note?: string;
+  /** Email and phone are empty when a store customer didn't give them. */
   customer: { name: string; email: string; phone: string };
-  address: { line1: string; line2?: string; city: string; state: string; pincode: string };
+  /** Missing for store sales. */
+  address?: { line1: string; line2?: string; city: string; state: string; pincode: string };
   /** "manual": you collect payment yourself, e.g. by Google Pay. */
-  paymentMethod: "razorpay" | "cod" | "manual";
+  paymentMethod: "razorpay" | "cod" | "manual" | "cash" | "card";
   status: OrderStatus;
   razorpay?: { orderId: string; paymentId?: string };
   tracking?: { carrier?: string; number?: string };

@@ -85,7 +85,7 @@ async function OrderDetails({ params }: { params: Promise<{ id: string }> }) {
             <div className="flex justify-between font-medium"><dt>Total</dt><dd>{formatPrice(order.total)}</dd></div>
           </dl>
         </section>
-        <section className="border border-line p-5 text-sm leading-relaxed sm:p-6">
+        {order.address && <section className="border border-line p-5 text-sm leading-relaxed sm:p-6">
           <h2 className="font-serif text-2xl">Delivering to</h2>
           <p className="mt-4">
             {order.customer.name}<br />
@@ -94,7 +94,7 @@ async function OrderDetails({ params }: { params: Promise<{ id: string }> }) {
             {order.address.city}, {order.address.state} {order.address.pincode}<br />
             {order.customer.phone}
           </p>
-        </section>
+        </section>}
       </div>
       <Link href="/shop" className="btn btn-outline mt-8 max-sm:w-full sm:mt-10">Continue shopping</Link>
     </>

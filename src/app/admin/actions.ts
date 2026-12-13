@@ -1,18 +1,20 @@
 "use server";
 
-import { ObjectId } from "mongodb";
+import { createHash } from "node:crypto";
+import { MongoServerError, ObjectId } from "mongodb";
 import { refresh, updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { assertAdminHost, requireAdmin } from "@/lib/server/auth";
+import { indianMobile } from "@/lib/phone";
 import { PRODUCTS_TAG } from "@/lib/server/catalog";
 import { CATEGORIES_TAG } from "@/lib/server/categories";
 import { CONTENT_TAG } from "@/lib/server/content";
 import { normalizeCode } from "@/lib/server/coupons";
-import { collections, type OrderStatus, type ProductDoc, type StockReason } from "@/lib/server/db";
-import { logMoves, releaseStock } from "@/lib/server/orders";
+import { collections, type OrderDoc, type OrderStatus, type ProductDoc, type StockReason } from "@/lib/server/db";
+import { CheckoutError, logMoves, nextOrderNumber, quoteCart, releaseStock, reserveOrderStock } from "@/lib/server/orders";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS, signSession } from "@/lib/session-token";
 import { formatCost } from "@/lib/site";
 
@@ -663,6 +665,109 @@ export async function saveAnnouncements(_prev: FormState, formData: FormData): P
 }
 
 // ---- Orders ----------------------------------------------------------------
+
+const rupees = (label: string) => wholeNumber(label, 1_000_000);
+const newOrderSchema = z
+  .object({
+    token: z.uuid(),
+    channel: z.enum(["store", "phone"]),
+    payment: z.enum(["cash", "manual", "card", "later"], "Choose how it was paid."),
+    items: z
+      .array(z.object({ slug: z.string().min(1).max(120), optionValue: z.string().max(40).optional(), qty: z.number().int().min(1).max(100) }))
+      .min(1, "Add at least one product.")
+      .max(50),
+    discount: rupees("Discount"),
+    shipping: rupees("Shipping"),
+    name: text("Name", 80),
+    phone: z.union([z.literal(""), indianMobile], "Enter a valid 10-digit mobile number."),
+    line1: text("Address", 160),
+    line2: text("Landmark", 160),
+    city: text("City", 60),
+    state: text("State", 60),
+    pincode: z.string().trim(),
+    note: text("Note", 200),
+  })
+  .superRefine((o, ctx) => {
+    const fail = (message: string) => ctx.addIssue({ code: "custom", message });
+    if (o.channel === "store") {
+      if (o.payment === "later") fail("Choose how it was paid.");
+      return;
+    }
+    if (o.name.length < 2) fail("Enter the customer's name.");
+    if (!o.phone) fail("Enter the customer's mobile number.");
+    if (o.line1.length < 5 || o.city.length < 2 || o.state.length < 2) fail("Enter the full delivery address.");
+    if (!/^[1-9]\d{5}$/.test(o.pincode)) fail("Enter a valid 6-digit PIN code.");
+  });
+
+/** Records a store sale or a phone/WhatsApp order. Takes the same stock as the website. */
+export async function createOrder(formData: FormData): Promise<{ error: string } | { id: string }> {
+  const admin = await requireAdmin();
+  const get = (k: string) => String(formData.get(k) ?? "");
+  let items: unknown;
+  try {
+    items = JSON.parse(get("items"));
+  } catch {
+    return { error: "Add at least one product." };
+  }
+  const fields = ["token", "channel", "payment", "name", "line1", "line2", "city", "state", "pincode", "note"] as const;
+  const parsed = newOrderSchema.safeParse({
+    ...Object.fromEntries(fields.map((k) => [k, get(k)])),
+    phone: get("phone").trim(),
+    items,
+    discount: get("discount") || "0",
+    shipping: get("shipping") || "0",
+  });
+  if (!parsed.success) return { error: [...new Set(parsed.error.issues.map((i) => i.message))].join(" ") };
+  const d = parsed.data;
+  const store = d.channel === "store";
+  const { orders } = await collections();
+
+  // The same form sent twice (double click, retry) returns the order already made.
+  // The id comes from the form's token, so the database itself refuses a duplicate.
+  const _id = new ObjectId(createHash("sha256").update(d.token).digest("hex").slice(0, 24));
+  if (await orders.findOne({ _id }, { projection: { _id: 1 } })) return { id: _id.toHexString() };
+
+  const paymentMethod = d.payment === "later" ? "manual" : d.payment;
+  let quote;
+  try {
+    quote = await quoteCart(d.items, paymentMethod, { includeHidden: true });
+  } catch (err) {
+    if (err instanceof CheckoutError) return { error: err.message };
+    throw err;
+  }
+  if (d.discount > quote.subtotal) return { error: "The discount is more than the items cost." };
+  const shipping = store ? 0 : d.shipping;
+  const now = new Date();
+  const order: OrderDoc = {
+    ...quote,
+    _id,
+    publicId: d.token,
+    number: await nextOrderNumber(),
+    discount: d.discount,
+    shipping,
+    total: quote.subtotal - d.discount + shipping,
+    channel: d.channel,
+    createdBy: admin.email,
+    note: d.note || undefined,
+    customer: { name: d.name || "Walk-in customer", email: "", phone: d.phone },
+    address: store ? undefined : { line1: d.line1, line2: d.line2 || undefined, city: d.city, state: d.state, pincode: d.pincode },
+    paymentMethod,
+    // A store customer leaves with the piece; a phone order still has to be shipped.
+    status: store ? "delivered" : d.payment === "later" ? "pending_payment" : "paid",
+    stockCommitted: false,
+    createdAt: now,
+    updatedAt: now,
+  };
+  try {
+    await orders.insertOne(order);
+  } catch (err) {
+    if (err instanceof MongoServerError && err.code === 11000 && (await orders.findOne({ _id }, { projection: { _id: 1 } }))) return { id: _id.toHexString() };
+    throw err;
+  }
+  await reserveOrderStock(order);
+  updateTag(PRODUCTS_TAG);
+  return { id: _id.toHexString() };
+}
 
 const orderUpdateSchema = z.object({
   id: z.string().refine((v) => ObjectId.isValid(v)),

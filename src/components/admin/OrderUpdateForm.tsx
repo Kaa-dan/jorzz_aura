@@ -41,7 +41,7 @@ export function OrderUpdateForm({
       <button type="submit" disabled={pending} className="btn btn-dark w-full disabled:opacity-60">
         {pending ? "Saving…" : "Update order"}
       </button>
-      <p className="text-xs text-muted">Cancelling returns the items to stock.</p>
+      <p className="text-xs text-muted">Cancelling returns the items to stock. Use it for store returns too.</p>
     </form>
   );
 }

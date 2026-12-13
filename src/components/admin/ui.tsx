@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { OrderStatus } from "@/lib/server/db";
+import type { OrderDoc, OrderStatus } from "@/lib/server/db";
 
 const statusStyle: Record<OrderStatus, string> = {
   pending_payment: "bg-line text-muted",
@@ -17,6 +17,16 @@ export function StatusBadge({ status }: { status: OrderStatus }) {
     </span>
   );
 }
+
+export const paymentLabel: Record<OrderDoc["paymentMethod"], string> = {
+  razorpay: "Online",
+  cod: "Cash on delivery",
+  manual: "Google Pay",
+  cash: "Cash",
+  card: "Card",
+};
+
+export const channelLabel = (c: OrderDoc["channel"]) => (c === "store" ? "Store" : c === "phone" ? "Phone" : "Website");
 
 const tones = {
   green: "bg-green-100 text-green-900",

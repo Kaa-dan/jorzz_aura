@@ -2,7 +2,7 @@ import { ObjectId } from "mongodb";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { OrderUpdateForm } from "@/components/admin/OrderUpdateForm";
-import { formatDate, PageTitle, StatusBadge } from "@/components/admin/ui";
+import { Badge, channelLabel, formatDate, PageTitle, paymentLabel, StatusBadge } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/server/auth";
 import { collections } from "@/lib/server/db";
 import { formatPrice, site, whatsappLink } from "@/lib/site";
@@ -18,12 +18,14 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/orde
   if (!o) notFound();
 
   const awaiting = o.paymentMethod === "manual" && o.status === "pending_payment";
-  const message = `Hi ${o.customer.name.split(" ")[0]}, this is ${site.name} about your order ${o.number}.${awaiting ? ` The total is ${formatPrice(o.total)}. Please pay by Google Pay to confirm your order.` : ""}`;
+  const message = o.channel === "store"
+    ? [`Thank you for shopping at ${site.name}!`, `Bill ${o.number}`, ...o.items.map((i) => `• ${i.name}${i.optionValue ? ` (${i.optionName}: ${i.optionValue})` : ""} × ${i.qty}: ${formatPrice(i.price * i.qty)}`), ...(o.discount ? [`Discount: −${formatPrice(o.discount)}`] : []), `Total: ${formatPrice(o.total)}`].join("\n")
+    : `Hi ${o.customer.name.split(" ")[0]}, this is ${site.name} about your order ${o.number}.${awaiting ? ` The total is ${formatPrice(o.total)}. Please pay by Google Pay to confirm your order.` : ""}`;
 
   return (
     <>
       <Link href="/admin/orders" className="text-xs uppercase tracking-[0.12em] text-muted hover:text-ink">← Orders</Link>
-      <PageTitle action={<StatusBadge status={o.status} />}>Order {o.number}</PageTitle>
+      <PageTitle action={<>{o.channel && <Badge tone="ink">{channelLabel(o.channel)}</Badge>}<StatusBadge status={o.status} /></>}>Order {o.number}</PageTitle>
       <div className="grid gap-6 lg:grid-cols-[2fr_1fr] lg:gap-8">
         <div className="space-y-6">
           <section className="border border-line bg-white p-5 sm:p-6">
@@ -65,23 +67,31 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/orde
             <div className="break-words border border-line bg-white p-5 text-sm leading-relaxed sm:p-6">
               <h2 className="mb-3 font-serif text-2xl">Customer</h2>
               {o.customer.name}<br />
-              <a href={`tel:${o.customer.phone}`} className="underline">{o.customer.phone}</a><br />
-              <a href={`mailto:${o.customer.email}`} className="underline">{o.customer.email}</a>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <a href={`tel:+91${o.customer.phone}`} className="btn btn-outline px-4">Call</a>
-                <a href={whatsappLink(message, `91${o.customer.phone}`)} target="_blank" rel="noopener noreferrer" className="btn btn-outline px-4">WhatsApp</a>
-              </div>
+              {o.customer.phone && <><a href={`tel:+91${o.customer.phone}`} className="underline">{o.customer.phone}</a><br /></>}
+              {o.customer.email && <a href={`mailto:${o.customer.email}`} className="underline">{o.customer.email}</a>}
+              {o.customer.phone && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <a href={`tel:+91${o.customer.phone}`} className="btn btn-outline px-4">Call</a>
+                  <a href={whatsappLink(message, `91${o.customer.phone}`)} target="_blank" rel="noopener noreferrer" className="btn btn-outline px-4">WhatsApp</a>
+                </div>
+              )}
             </div>
             <div className="border border-line bg-white p-5 text-sm leading-relaxed sm:p-6">
-              <h2 className="mb-3 font-serif text-2xl">Ship to</h2>
-              {o.address.line1}<br />
-              {o.address.line2 && <>{o.address.line2}<br /></>}
-              {o.address.city}, {o.address.state} {o.address.pincode}
+              <h2 className="mb-3 font-serif text-2xl">{o.address ? "Ship to" : "Sold in store"}</h2>
+              {o.address ? (
+                <>
+                  {o.address.line1}<br />
+                  {o.address.line2 && <>{o.address.line2}<br /></>}
+                  {o.address.city}, {o.address.state} {o.address.pincode}
+                </>
+              ) : (
+                <p className="text-muted">Handed over to the customer. Nothing to ship.</p>
+              )}
             </div>
           </section>
           <section className="border border-line bg-white p-5 text-sm sm:p-6">
             <h2 className="mb-3 font-serif text-2xl">Payment</h2>
-            <p>{o.paymentMethod === "cod" ? "Cash on delivery" : o.paymentMethod === "manual" ? "Google Pay, collected by you" : "Razorpay"}</p>
+            <p>{paymentLabel[o.paymentMethod]}</p>
             {awaiting && <p className="mt-2 bg-amber-50 px-3 py-2 text-amber-900">Awaiting {formatPrice(o.total)}. Once you receive it, set the status to “paid”. The items are already reserved; cancel the order to put them back in stock.</p>}
             {o.razorpay && (
               <p className="mt-1 break-all font-mono text-xs text-muted">
@@ -89,6 +99,8 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/orde
               </p>
             )}
             <p className="mt-1 text-muted">Placed {formatDate(o.createdAt)} · updated {formatDate(o.updatedAt)}</p>
+            {o.createdBy && <p className="mt-1 text-muted">Recorded by {o.createdBy}</p>}
+            {o.note && <p className="mt-2">Note: {o.note}</p>}
             {o.stockIssue && <p className="mt-2 text-red-700">Some items were out of stock when this order was confirmed. Check inventory.</p>}
           </section>
         </div>

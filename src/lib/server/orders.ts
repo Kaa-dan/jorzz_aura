@@ -14,11 +14,11 @@ export class CheckoutError extends Error {}
 export async function quoteCart(
   input: CartInput,
   method: OrderDoc["paymentMethod"],
-  opts: { couponCode?: string; phone?: string } = {},
+  opts: { couponCode?: string; phone?: string; includeHidden?: boolean } = {},
 ) {
   const { products } = await collections();
   const slugs = [...new Set(input.map((i) => i.slug))];
-  const docs = await products.find({ slug: { $in: slugs }, active: { $ne: false } }).toArray();
+  const docs = await products.find({ slug: { $in: slugs }, ...(opts.includeHidden ? {} : { active: { $ne: false } }) }).toArray();
   const bySlug = new Map(docs.map((d) => [d.slug, d]));
 
   const items: OrderItem[] = [];
@@ -138,7 +138,7 @@ async function commitStock(order: OrderDoc) {
       issue = true;
       continue;
     }
-    moves.push({ productId: r.productId, slug: item.slug, name: r.name, variant: r.variant, delta: -item.qty, after: r.after, reason: "sale", orderNumber: order.number });
+    moves.push({ productId: r.productId, slug: item.slug, name: r.name, variant: r.variant, delta: -item.qty, after: r.after, reason: "sale", orderNumber: order.number, by: order.createdBy });
   }
   if (issue) await orders.updateOne({ _id: order._id }, { $set: { stockIssue: true } });
   if (order.coupon) {

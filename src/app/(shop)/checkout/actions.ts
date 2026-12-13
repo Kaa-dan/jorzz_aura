@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
+import { indianMobile } from "@/lib/phone";
 import { site } from "@/lib/site";
 import { collections, type OrderDoc } from "@/lib/server/db";
 import { CouponError, describeCoupon, discountFor, findApplicableCoupon } from "@/lib/server/coupons";
@@ -23,10 +24,7 @@ const checkoutSchema = z.object({
   customer: z.object({
     name: z.string().trim().min(2, "Enter your full name.").max(80),
     email: z.string().trim().toLowerCase().email("Enter a valid email."),
-    phone: z
-      .string()
-      .transform((v) => v.replace(/[\s-]/g, "").replace(/^(\+91|91|0)(?=\d{10}$)/, ""))
-      .pipe(z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number.")),
+    phone: indianMobile,
   }),
   address: z.object({
     line1: z.string().trim().min(5, "Enter your address.").max(160),

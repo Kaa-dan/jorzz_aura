@@ -48,9 +48,10 @@ export default async function Dashboard() {
       .toArray()
       .then((r) => r[0] ?? { revenue: 0, count: 0, discount: 0, itemsRevenue: 0, cost: 0, costedRevenue: 0 });
 
-  const [all, month, awaiting, toShip, productDocs, recent, top] = await Promise.all([
+  const [all, month, store, awaiting, toShip, productDocs, recent, top] = await Promise.all([
     totals({}),
     totals({ createdAt: { $gte: since30 } }),
+    totals({ createdAt: { $gte: since30 }, channel: "store" }),
     orders.countDocuments({ status: "pending_payment", paymentMethod: "manual" }),
     orders.countDocuments({ status: { $in: ["paid", "confirmed"] } }),
     products.find({ active: { $ne: false } }).toArray(),
@@ -76,7 +77,7 @@ export default async function Dashboard() {
 
   return (
     <>
-      <PageTitle>Dashboard</PageTitle>
+      <PageTitle action={<Link href="/admin/orders/new" className="btn btn-dark">New order</Link>}>Dashboard</PageTitle>
       {awaiting > 0 && (
         <Link href="/admin/orders?status=pending_payment" className="mb-6 flex items-center justify-between gap-4 bg-amber-100 px-4 py-3 text-sm text-amber-900 hover:bg-amber-200 sm:px-5">
           <span>{awaiting === 1 ? "1 order is" : `${awaiting} orders are`} awaiting payment. Contact the customer to collect it.</span>
@@ -85,7 +86,7 @@ export default async function Dashboard() {
       )}
       <h2 className="mb-3 text-xs uppercase tracking-[0.14em] text-muted">Last 30 days</h2>
       <ul className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <Stat label="Revenue" value={formatPrice(month.revenue)} hint={`${month.count} orders`} />
+        <Stat label="Revenue" value={formatPrice(month.revenue)} hint={store.count ? `Store ${formatPrice(store.revenue)} · Online ${formatPrice(month.revenue - store.revenue)}` : `${month.count} orders`} />
         <Stat label="Gross profit" value={formatPrice(profit(month))} hint={marginOf(month) != null ? `${pct(marginOf(month)!)} margin` : "Add costs to see profit"} tone="green" />
         <Stat label="Average order" value={formatPrice(month.count ? month.revenue / month.count : 0)} />
         <Stat label="Discounts given" value={formatPrice(month.discount)} href="/admin/offers" />
