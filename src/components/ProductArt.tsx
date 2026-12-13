@@ -92,6 +92,15 @@ function Piece({ product, id }: { product: ProductArtInfo; id: string }) {
           })}
         </g>
       );
+    // Categories added in the admin: a simple pendant
+    default:
+      return (
+        <g>
+          <circle cx={200} cy={200} r={14} fill="none" stroke={g} strokeWidth={5} />
+          <path d="M200 216 L246 282 L200 348 L154 282 Z" fill="none" stroke={g} strokeWidth={9} strokeLinejoin="round" />
+          <Stone x={200} y={282} r={16} stone={s} id={id} />
+        </g>
+      );
   }
 }
 

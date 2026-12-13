@@ -1,12 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { TabbedCarousel } from "@/components/Carousel";
+import { CategoryShowcase } from "@/components/CategoryShowcase";
 import { HeroBanners } from "@/components/HeroBanners";
 import { Icon } from "@/components/Icon";
 import { ProductArt } from "@/components/ProductArt";
 import { ProductRow } from "@/components/ProductCard";
-import { categories } from "@/lib/products";
 import { getProducts } from "@/lib/server/catalog";
+import { getShopCategories } from "@/lib/server/categories";
 import { getStorefrontContent } from "@/lib/server/content";
 import { promises } from "@/lib/site";
 
@@ -32,10 +33,16 @@ function SectionHead({ eyebrow, title, link }: { eyebrow: string; title: string;
 }
 
 export default async function Home() {
-  const [all, { hero }] = await Promise.all([getProducts(), getStorefrontContent()]);
+  const [all, { hero }, categories] = await Promise.all([getProducts(), getStorefrontContent(), getShopCategories()]);
   const bestsellers = all.filter((p) => p.bestseller);
   const newIn = [...all.filter((p) => p.isNew), ...all.filter((p) => !p.isNew)].slice(0, 8);
   const gifts = all.filter((p) => p.price < 1500);
+  // An edit with nothing in it would open on a blank row, so leave it out.
+  const tabs = [
+    { label: "Bestsellers", products: bestsellers },
+    { label: "New in", products: newIn },
+    { label: "Under ₹1,500", products: gifts },
+  ].filter((t) => t.products.length);
   const gallery = [...all].sort((a, b) => a.slug.localeCompare(b.slug)).slice(0, 6);
 
   return (
@@ -99,34 +106,7 @@ export default async function Home() {
         </ul>
       </section>
 
-      {/* Categories */}
-      <section className="reveal mx-auto max-w-[90rem] px-5 pt-16 sm:px-8 sm:pt-24">
-        <SectionHead eyebrow="Shop by category" title="Find your everyday piece" />
-        <ul className="no-scrollbar -mx-5 flex snap-x snap-mandatory scroll-px-5 gap-3 overflow-x-auto px-5 sm:mx-0 sm:grid sm:grid-cols-3 sm:gap-5 sm:px-0 lg:grid-cols-5">
-          {categories.map((c) => {
-            const cover = all.find((p) => p.category === c.slug && p.bestseller) ?? all.find((p) => p.category === c.slug);
-            const count = all.filter((p) => p.category === c.slug).length;
-            return (
-              <li key={c.slug} className="w-[62%] shrink-0 snap-start sm:w-auto">
-                <Link href={`/collections/${c.slug}`} className="group block">
-                  <div className="img-fade relative aspect-[3/4] overflow-hidden bg-cream">
-                    <div className="relative h-full w-full transition-transform duration-[1.2s] ease-[var(--ease-lux)] group-hover:scale-[1.06]">
-                      {cover && <ProductArt product={cover} sizes="(min-width: 1024px) 18vw, 60vw" />}
-                    </div>
-                  </div>
-                  <div className="mt-4 flex items-baseline justify-between">
-                    <p className="font-serif text-2xl">{c.name}</p>
-                    <span className="text-xs text-muted">{count}</span>
-                  </div>
-                  <p className="mt-1 flex items-center gap-2 text-[0.68rem] uppercase tracking-[0.18em] text-muted transition-colors group-hover:text-ink">
-                    Shop now <Icon name="arrow" className="h-3.5 w-3.5 transition-transform duration-500 group-hover:translate-x-1" />
-                  </p>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <CategoryShowcase categories={categories} />
 
       {/* Edits carousel */}
       <section className="reveal mx-auto max-w-[90rem] px-5 pt-20 sm:px-8 sm:pt-28">
@@ -134,11 +114,7 @@ export default async function Home() {
           <p className="eyebrow">Most loved</p>
         </div>
         <TabbedCarousel
-          tabs={[
-            { label: "Bestsellers", content: <ProductRow products={bestsellers} /> },
-            { label: "New in", content: <ProductRow products={newIn} /> },
-            { label: "Under ₹1,500", content: <ProductRow products={gifts} /> },
-          ]}
+          tabs={tabs.map((t) => ({ label: t.label, content: <ProductRow products={t.products} /> }))}
         />
       </section>
 

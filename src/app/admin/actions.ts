@@ -6,9 +6,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { hashPassword, verifyPassword } from "@/lib/password";
-import { categorySlugs, type CategorySlug } from "@/lib/products";
 import { assertAdminHost, requireAdmin } from "@/lib/server/auth";
 import { PRODUCTS_TAG } from "@/lib/server/catalog";
+import { CATEGORIES_TAG } from "@/lib/server/categories";
 import { CONTENT_TAG } from "@/lib/server/content";
 import { normalizeCode } from "@/lib/server/coupons";
 import { collections, type OrderStatus, type ProductDoc, type StockReason } from "@/lib/server/db";
@@ -117,7 +117,7 @@ const productSchema = z.object({
     .string()
     .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "Enter a URL slug using English letters or numbers, e.g. butterfly-necklace.")
     .max(120, "URL slug is too long (120 characters at most)."),
-  category: z.enum(categorySlugs as [CategorySlug, ...CategorySlug[]], "Choose a category."),
+  category: z.string().min(1, "Choose a category."),
   price: z.coerce
     .number("Selling price must be a number.")
     .int("Selling price must be a whole number of rupees.")
@@ -222,7 +222,8 @@ export async function saveProduct(_prev: FormState, formData: FormData): Promise
     updatedAt: new Date(),
   };
 
-  const { products } = await collections();
+  const { products, categories } = await collections();
+  if (!(await categories.findOne({ slug: doc.category }, { projection: { _id: 1 } }))) return { error: "Choose a category." };
   const clash = await products.findOne({ slug: doc.slug }, { projection: { _id: 1 } });
   if (clash && clash._id.toHexString() !== id) return { error: `Another product already uses the slug "${doc.slug}".` };
   if (sku) {
@@ -286,6 +287,84 @@ export async function deleteProduct(formData: FormData) {
     updateTag(PRODUCTS_TAG);
   }
   redirect("/admin/products");
+}
+
+// ---- Categories ------------------------------------------------------------
+
+const categorySchema = z.object({
+  name: requiredText("Name", 40),
+  blurb: text("Short description", 120),
+  image: z.union([z.literal(""), imageUrl]),
+  active: z.boolean(),
+});
+
+export async function saveCategory(_prev: FormState, formData: FormData): Promise<FormState> {
+  await requireAdmin();
+  const get = (k: string) => String(formData.get(k) ?? "");
+  const parsed = categorySchema.safeParse({
+    name: get("name"),
+    blurb: get("blurb"),
+    image: get("image"),
+    active: formData.get("active") === "on",
+  });
+  if (!parsed.success) return { error: [...new Set(parsed.error.issues.map((i) => i.message))].join(" ") };
+  const { image, ...rest } = parsed.data;
+  const { categories } = await collections();
+
+  if (get("id")) {
+    // The slug is left alone: products and shared links point at it.
+    const _id = idOf(formData);
+    const res = _id && (await categories.updateOne({ _id }, { $set: { ...rest, ...(image ? { image } : {}), updatedAt: new Date() }, ...(image ? {} : { $unset: unsetFields(["image"]) }) }));
+    if (!res || !res.matchedCount) return { error: "Unknown category." };
+  } else {
+    const slug = slugify(get("slug").replace(/^.*\/collections\//, "")) || slugify(rest.name);
+    if (!slug) return { error: "Enter a URL slug using English letters or numbers, e.g. earrings." };
+    if (slug.length > 60) return { error: "URL slug is too long (60 characters at most)." };
+    if (await categories.findOne({ slug }, { projection: { _id: 1 } })) return { error: `Another category already uses the slug "${slug}".` };
+    const last = await categories.find().sort({ position: -1 }).limit(1).next();
+    const now = new Date();
+    await categories.insertOne({ ...rest, slug, image: image || undefined, _id: new ObjectId(), position: (last?.position ?? 0) + 1, createdAt: now, updatedAt: now });
+  }
+  updateTag(CATEGORIES_TAG);
+  redirect("/admin/categories");
+}
+
+export async function deleteCategory(formData: FormData) {
+  await requireAdmin();
+  const _id = idOf(formData);
+  if (_id) {
+    const { categories, products } = await collections();
+    const c = await categories.findOne({ _id });
+    // The page explains this; checked again here in case a product was added meanwhile.
+    if (c && (await products.findOne({ category: c.slug }, { projection: { _id: 1 } }))) redirect(`/admin/categories/${_id.toHexString()}`);
+    await categories.deleteOne({ _id });
+    updateTag(CATEGORIES_TAG);
+  }
+  redirect("/admin/categories");
+}
+
+/** Swaps a category with its neighbour, to change the order on the shop. */
+export async function moveCategory(formData: FormData) {
+  await requireAdmin();
+  const _id = idOf(formData);
+  if (!_id) return;
+  const { categories } = await collections();
+  const list = await categories.find().sort({ position: 1, createdAt: 1 }).toArray();
+  const i = list.findIndex((c) => c._id.equals(_id));
+  const j = i + (formData.get("dir") === "up" ? -1 : 1);
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  await Promise.all(list.map((c, n) => categories.updateOne({ _id: c._id }, { $set: { position: n + 1 } })));
+  updateTag(CATEGORIES_TAG);
+}
+
+export async function toggleCategory(formData: FormData) {
+  await requireAdmin();
+  const _id = idOf(formData);
+  if (!_id) return;
+  const { categories } = await collections();
+  await categories.updateOne({ _id }, [{ $set: { active: { $not: "$active" }, updatedAt: "$$NOW" } }]);
+  updateTag(CATEGORIES_TAG);
 }
 
 // ---- Inventory -------------------------------------------------------------

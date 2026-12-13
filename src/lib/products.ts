@@ -2,12 +2,18 @@
 // Live product data comes from MongoDB (see src/lib/server/catalog.ts);
 // `seedProducts` is only used by `npm run db:seed`.
 
-export type CategorySlug = "necklaces" | "earrings" | "rings" | "bracelets" | "anklets";
+/** Categories are managed in the admin and live in MongoDB (see src/lib/server/categories.ts). */
+export type CategorySlug = string;
+
+/** What menus and filters need. */
+export type CategoryLink = { slug: CategorySlug; name: string };
 
 export type Category = {
   slug: CategorySlug;
   name: string;
   blurb: string;
+  /** Cover image; falls back to a product photo. */
+  image?: string;
 };
 
 /** Stock held for one value of a product's option, e.g. ring size 7. */
@@ -66,7 +72,8 @@ export type ProductArtInfo = Pick<Product, "slug" | "name" | "category" | "stone
 
 export type SeedProduct = Omit<Product, "id" | "stock" | "active" | "variants" | "images">;
 
-export const categories: Category[] = [
+/** Starter categories, only used by the seed scripts. */
+export const seedCategories: Category[] = [
   { slug: "necklaces", name: "Necklaces", blurb: "Pendants, chains and layering pieces" },
   { slug: "earrings", name: "Earrings", blurb: "Huggies, hoops and statement drops" },
   { slug: "rings", name: "Rings", blurb: "Stackable bands and cocktail rings" },
@@ -247,12 +254,6 @@ export const seedProducts: SeedProduct[] = [
     tint: "#F5EDE2",
   },
 ];
-
-export const categorySlugs = categories.map((c) => c.slug);
-
-export function getCategory(slug: string) {
-  return categories.find((c) => c.slug === slug);
-}
 
 export function toArtInfo(p: ProductArtInfo): ProductArtInfo {
   return { slug: p.slug, name: p.name, category: p.category, stone: p.stone, tint: p.tint, image: p.image };

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { categories, type CategorySlug, type Product } from "@/lib/products";
+import type { CategoryLink, CategorySlug, Product } from "@/lib/products";
 import { formatPrice } from "@/lib/site";
 import { Icon } from "./Icon";
 import { ProductGrid } from "./ProductCard";
@@ -68,16 +68,18 @@ function apply(products: Product[], s: State) {
 }
 
 /** Collection page body that reads its filters from the URL. */
-export function CollectionFromUrl(props: { products: Product[]; active?: CategorySlug }) {
+export function CollectionFromUrl(props: { products: Product[]; categories: CategoryLink[]; active?: CategorySlug }) {
   return <CollectionView {...props} search={useSearchParams()} />;
 }
 
 export function CollectionView({
   products,
+  categories,
   active,
   search = null,
 }: {
   products: Product[];
+  categories: CategoryLink[];
   active?: CategorySlug;
   search?: URLSearchParams | null;
 }) {
@@ -127,14 +129,15 @@ export function CollectionView({
 
   return (
     <>
-      <nav aria-label="Categories" className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0">
+      {/* With a single category there is nothing to switch between */}
+      {categories.length > 1 && <nav aria-label="Categories" className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 sm:mx-0 sm:flex-wrap sm:justify-center sm:px-0">
         <Link href={`/shop${keep}`} className={pill(!active)} aria-current={!active ? "page" : undefined}>All</Link>
         {categories.map((c) => (
           <Link key={c.slug} href={`/collections/${c.slug}${keep}`} className={pill(active === c.slug)} aria-current={active === c.slug ? "page" : undefined}>
             {c.name}
           </Link>
         ))}
-      </nav>
+      </nav>}
 
       {/* Toolbar sticks under the header while browsing */}
       <div className="sticky top-16 z-20 -mx-5 mt-6 border-y sm:mt-8 border-line bg-ivory/95 px-5 backdrop-blur sm:-mx-8 sm:px-8">

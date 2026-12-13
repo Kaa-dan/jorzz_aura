@@ -10,7 +10,8 @@ export const metadata: Metadata = {
 
 // Replace this copy with your own founder story.
 export default async function AboutPage() {
-  const product = (await getProducts()).find((p) => p.category === "necklaces");
+  const products = await getProducts();
+  const product = products.find((p) => p.category === "necklaces") ?? products[0];
   return (
     <div className="mx-auto max-w-7xl px-5 pb-10 sm:px-6 sm:pt-14">
       <div className="grid items-center gap-8 sm:gap-12 lg:grid-cols-2">

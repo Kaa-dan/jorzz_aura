@@ -35,7 +35,8 @@ npm run dev
 | Orders | `src/lib/server/orders.ts`: `markPaid` is idempotent; stock is decremented once per order (`stockCommitted` claim) and never below 0; cancelling in admin restocks |
 | Razorpay webhook | `src/app/api/razorpay/webhook/route.ts`: HMAC-verified, handles `payment.captured` / `order.paid`. The source of truth if the customer closes the tab. |
 | Brand settings | `src/lib/site.ts` (currency, shipping fee, free-shipping threshold, COD on/off and fee) |
-| Collections | `products`, `orders`, `admins`, `counters` (order numbers JA1001…). Indexes are created by `npm run db:seed`. |
+| Categories | Managed in Admin → Categories (`src/lib/server/categories.ts`). The shop lists visible ones that have products. Upgrading an older database: run `npm run db:categories` once before deploying. |
+| Collections | `products`, `categories`, `orders`, `admins`, `counters` (order numbers JA1001…). Indexes are created by `npm run db:seed`. |
 
 ## Razorpay setup
 

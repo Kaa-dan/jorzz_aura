@@ -15,7 +15,8 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
   await requireAdmin();
   const { id } = await params;
   if (!ObjectId.isValid(id)) notFound();
-  const { products } = await collections();
+  const { products, categories } = await collections();
+  const options = (await categories.find().sort({ position: 1, createdAt: 1 }).toArray()).map((c) => ({ slug: c.slug, name: c.name, active: c.active }));
   const doc = await products.findOne({ _id: new ObjectId(id) });
   if (!doc) notFound();
   const product = toAdminProduct(doc);
@@ -35,7 +36,7 @@ export default async function EditProductPage({ params }: PageProps<"/admin/prod
       >
         {product.name}
       </PageTitle>
-      <ProductForm product={product} />
+      <ProductForm product={product} categories={options} />
       <form action={deleteProduct} className="mt-12 max-w-4xl border-t border-line pt-6">
         <input type="hidden" name="id" value={id} />
         <p className="text-sm text-muted">Deleting removes the product from the shop and the admin. Past orders keep their details. To take it off sale for now, untick “Visible in store” instead.</p>

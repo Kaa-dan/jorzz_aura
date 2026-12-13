@@ -1,7 +1,8 @@
+import Image from "next/image";
 import Link from "next/link";
-import { categories } from "@/lib/products";
 import { formatPrice, site } from "@/lib/site";
 import { getProducts } from "@/lib/server/catalog";
+import { getCategoryLinks } from "@/lib/server/categories";
 import { getStorefrontContent } from "@/lib/server/content";
 import { AnnouncementBar } from "./AnnouncementBar";
 import { CartButton } from "./CartButton";
@@ -9,11 +10,6 @@ import { HeaderShell } from "./HeaderShell";
 import { MobileMenu } from "./MobileMenu";
 import { ProductArt } from "./ProductArt";
 import { SearchButton, type SearchItem } from "./Search";
-
-export const navLinks = [
-  { href: "/shop", label: "Shop all" },
-  ...categories.map((c) => ({ href: `/collections/${c.slug}`, label: c.name })),
-];
 
 export const edits = [
   { href: "/shop?edit=bestsellers", label: "Bestsellers" },
@@ -23,20 +19,31 @@ export const edits = [
 
 export function Logo({ className = "" }: { className?: string }) {
   return (
-    <Link href="/" className={`whitespace-nowrap font-serif uppercase leading-none ${className || "tracking-[0.3em]"}`} aria-label={`${site.name} home`}>
-      Jorzz <span className="text-gold-dark">Aura</span>
+    <Link href="/" className={`flex items-center gap-2 whitespace-nowrap font-serif uppercase leading-none min-[400px]:gap-2.5 sm:gap-3 ${className || "tracking-[0.3em]"}`} aria-label={`${site.name} home`}>
+      <Image
+        src="/brand/jr-monogram.png"
+        alt=""
+        width={48}
+        height={48}
+        priority
+        className="h-7 w-7 shrink-0 rounded-full ring-1 ring-gold/40 min-[360px]:h-8 min-[360px]:w-8 min-[400px]:h-9 min-[400px]:w-9 sm:h-11 sm:w-11"
+      />
+      <span>
+        Jorzz <span className="text-gold-dark">Aura</span>
+      </span>
     </Link>
   );
 }
 
 export async function Header() {
-  const [products, { announcements }] = await Promise.all([getProducts(), getStorefrontContent()]);
+  const [products, { announcements }, categories] = await Promise.all([getProducts(), getStorefrontContent(), getCategoryLinks()]);
+  const navLinks = [{ href: "/shop", label: "Shop all" }, ...categories.map((c) => ({ href: `/collections/${c.slug}`, label: c.name }))];
   const featured = products.filter((p) => p.bestseller).slice(0, 2);
   const searchIndex: SearchItem[] = products.map((p) => ({
     slug: p.slug,
     name: p.name,
     price: p.price,
-    category: p.category,
+    category: categories.find((c) => c.slug === p.category)?.name ?? p.category,
     stone: p.stone,
     art: { slug: p.slug, name: p.name, category: p.category, stone: p.stone, tint: p.tint, image: p.image },
   }));
@@ -109,13 +116,13 @@ export async function Header() {
             </nav>
           </div>
 
-          <Logo className="text-lg tracking-[0.22em] min-[400px]:text-xl min-[400px]:tracking-[0.3em] sm:text-[1.65rem]" />
+          <Logo className="text-sm tracking-[0.12em] min-[360px]:text-base min-[360px]:tracking-[0.18em] min-[400px]:text-xl min-[400px]:tracking-[0.3em] sm:text-[1.65rem]" />
 
           {/* Right: utilities */}
           <div className="-mr-2 flex items-center justify-end sm:mr-0 sm:gap-2">
             <Link href="/care" className={`${navItem} mr-5 hidden xl:inline`}>Care</Link>
             <Link href="/about" className={`${navItem} mr-5 hidden xl:inline`}>Our story</Link>
-            <SearchButton items={searchIndex} />
+            <SearchButton items={searchIndex} categories={categories} />
             <CartButton />
           </div>
         </div>

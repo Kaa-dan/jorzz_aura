@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { categories, type ProductArtInfo } from "@/lib/products";
+import type { CategoryLink, ProductArtInfo } from "@/lib/products";
 import { formatPrice } from "@/lib/site";
 import { Icon } from "./Icon";
 import { ProductArt } from "./ProductArt";
@@ -17,10 +17,15 @@ export type SearchItem = {
   art: ProductArtInfo;
 };
 
-const suggestions = ["Pearl", "Hoops", "Huggies", "Ring", "Chain", "Zircon"];
+const popular = ["Pearl", "Hoops", "Huggies", "Ring", "Chain", "Zircon"];
+
+function matches(it: SearchItem, terms: string[]) {
+  const hay = `${it.name} ${it.category} ${it.stone ?? ""}`.toLowerCase();
+  return terms.every((t) => hay.includes(t.replace(/s$/, "")));
+}
 
 /** Search icon that opens a full-width instant search over the catalogue. */
-export function SearchButton({ items }: { items: SearchItem[] }) {
+export function SearchButton({ items, categories }: { items: SearchItem[]; categories: CategoryLink[] }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -40,11 +45,10 @@ export function SearchButton({ items }: { items: SearchItem[] }) {
   const results = useMemo(() => {
     const terms = q.toLowerCase().trim().split(/\s+/).filter(Boolean);
     if (!terms.length) return items.slice(0, 4);
-    return items.filter((it) => {
-      const hay = `${it.name} ${it.category} ${it.stone ?? ""}`.toLowerCase();
-      return terms.every((t) => hay.includes(t.replace(/s$/, "")));
-    });
+    return items.filter((it) => matches(it, terms));
   }, [q, items]);
+  // Only suggest words that find something.
+  const suggestions = useMemo(() => popular.filter((s) => items.some((it) => matches(it, [s.toLowerCase()]))), [items]);
 
   const close = () => setOpen(false);
 
@@ -68,7 +72,7 @@ export function SearchButton({ items }: { items: SearchItem[] }) {
                   type="search"
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
-                  placeholder="Search necklaces, pearls, hoops…"
+                  placeholder="Search by name or stone…"
                   enterKeyHint="search"
                   className="min-w-0 flex-1 bg-transparent font-serif text-2xl outline-none placeholder:text-muted/70 sm:text-4xl"
                   autoComplete="off"

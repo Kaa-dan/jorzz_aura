@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "db:seed": "node --env-file=.env.local scripts/seed.mts",
+    "db:categories": "node --env-file=.env.local scripts/seed-categories.mts",
     "admin:create": "node --env-file=.env.local scripts/create-admin.mts"
   },
   "dependencies": {

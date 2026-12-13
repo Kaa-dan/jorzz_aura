@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { saveProduct } from "@/app/admin/actions";
-import { categories, DEFAULT_LOW_STOCK, type AdminProduct } from "@/lib/products";
+import { DEFAULT_LOW_STOCK, type AdminProduct, type CategoryLink } from "@/lib/products";
 import { productImages } from "@/lib/renders";
 import { formatPrice } from "@/lib/site";
 import { ImageUploader } from "./ImageUploader";
@@ -16,12 +16,12 @@ const presets: Record<string, { name: string; values: string[] }> = {
   bracelets: { name: "Length", values: ['6.5"', '7"', '7.5"'] },
 };
 
-export function ProductForm({ product }: { product?: AdminProduct }) {
+export function ProductForm({ product, categories }: { product?: AdminProduct; categories: (CategoryLink & { active: boolean })[] }) {
   const [state, action, pending] = useActionState(saveProduct, undefined);
   const [uploading, setUploading] = useState(false);
   const p = product;
 
-  const [category, setCategory] = useState<string>(p?.category ?? "necklaces");
+  const [category, setCategory] = useState<string>(p?.category ?? categories[0]?.slug ?? "");
   const [cost, setCost] = useState(p?.costPrice?.toString() ?? "");
   const [price, setPrice] = useState(p?.price?.toString() ?? "");
   const [mrp, setMrp] = useState(p?.compareAtPrice?.toString() ?? "");
@@ -67,9 +67,11 @@ export function ProductForm({ product }: { product?: AdminProduct }) {
           <label className={labelCls}>Name<input name="name" required defaultValue={p?.name} className={inputCls} /></label>
           <label className={labelCls}>
             Category
-            <select name="category" value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>
-              {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+            <select name="category" required value={category} onChange={(e) => setCategory(e.target.value)} className={inputCls}>
+              {category && !categories.some((c) => c.slug === category) && <option value={category}>{category} (deleted)</option>}
+              {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}{c.active ? "" : " (hidden)"}</option>)}
             </select>
+            {!categories.length && <span className={hintCls}><Link href="/admin/categories/new" className="underline">Add a category</Link> first.</span>}
           </label>
           <label className={`${labelCls} sm:col-span-2`}>
             Short description<input name="short" required maxLength={140} defaultValue={p?.short} className={inputCls} />

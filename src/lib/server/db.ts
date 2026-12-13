@@ -33,6 +33,7 @@ export async function getDb(): Promise<Db> {
 async function ensureIndexes(db: Db) {
   try {
     await Promise.all([
+      db.collection("categories").createIndex({ slug: 1 }, { unique: true }),
       db.collection("coupons").createIndex({ code: 1 }, { unique: true }),
       db.collection("banners").createIndex({ active: 1, position: 1 }),
       db.collection("stock_moves").createIndex({ productId: 1, createdAt: -1 }),
@@ -50,6 +51,19 @@ async function ensureIndexes(db: Db) {
 
 export type ProductDoc = Omit<AdminProduct, "id"> & {
   _id: ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type CategoryDoc = {
+  _id: ObjectId;
+  /** Used in URLs and stored on products, so it never changes. */
+  slug: string;
+  name: string;
+  blurb: string;
+  image?: string;
+  position: number;
+  active: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -186,6 +200,7 @@ export async function collections() {
   const db = await getDb();
   return {
     products: db.collection<ProductDoc>("products"),
+    categories: db.collection<CategoryDoc>("categories"),
     orders: db.collection<OrderDoc>("orders"),
     admins: db.collection<AdminDoc>("admins"),
     counters: db.collection<{ _id: string; seq: number }>("counters"),

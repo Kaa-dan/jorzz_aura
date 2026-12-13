@@ -1,7 +1,7 @@
 // Creates indexes and loads the seed catalogue (skips products that already exist).
 //   npm run db:seed
 import { MongoClient } from "mongodb";
-import { seedProducts } from "../src/lib/products.ts";
+import { seedCategories, seedProducts } from "../src/lib/products.ts";
 
 const uri = process.env.MONGODB_URI;
 if (!uri) throw new Error("MONGODB_URI is not set (see .env.example)");
@@ -22,6 +22,16 @@ await db.collection("stock_moves").createIndex({ productId: 1, createdAt: -1 });
 await db.collection("stock_moves").createIndex({ createdAt: -1 });
 await db.collection("stock_moves").createIndex({ reason: 1, createdAt: -1 });
 await db.collection("orders").createIndex({ "coupon.code": 1, "customer.phone": 1 }, { sparse: true });
+
+await db.collection("categories").createIndex({ slug: 1 }, { unique: true });
+for (const [i, c] of seedCategories.entries()) {
+  const now = new Date();
+  await db.collection("categories").updateOne(
+    { slug: c.slug },
+    { $setOnInsert: { ...c, position: i + 1, active: true, createdAt: now, updatedAt: now } },
+    { upsert: true },
+  );
+}
 
 let inserted = 0;
 for (const [i, p] of seedProducts.entries()) {

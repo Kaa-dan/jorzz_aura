@@ -1,10 +1,12 @@
+import Image from "next/image";
 import Link from "next/link";
-import { categories } from "@/lib/products";
+import { getCategoryLinks } from "@/lib/server/categories";
 import { site } from "@/lib/site";
 import { Icon } from "./Icon";
 import { Newsletter } from "./Newsletter";
 
-export function Footer() {
+export async function Footer() {
+  const categories = await getCategoryLinks();
   const col = "text-[0.7rem] uppercase tracking-[0.2em] text-gold";
   const link = "inline-block py-1.5 text-ivory/75 transition-colors hover:text-ivory";
   return (
@@ -26,6 +28,7 @@ export function Footer() {
       <div className="bg-ink text-ivory">
         <div className="mx-auto grid max-w-[90rem] grid-cols-2 gap-x-6 gap-y-10 px-5 py-14 sm:grid-cols-3 sm:px-8 sm:py-16 lg:grid-cols-[2fr_1fr_1fr_1fr] lg:gap-12">
           <div className="col-span-2 sm:col-span-3 lg:col-span-1">
+            <Image src="/brand/crest.png" alt="" width={640} height={416} className="mb-5 h-auto w-40 sm:w-48" />
             <p className="font-serif text-2xl uppercase tracking-[0.3em] sm:text-3xl">
               Jorzz <span className="text-gold">Aura</span>
             </p>

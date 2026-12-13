@@ -11,8 +11,9 @@ import { ProductRow } from "@/components/ProductCard";
 import { RecentlyViewed } from "@/components/RecentlyViewed";
 import { TryOnButton } from "@/components/tryon/TryOnButton";
 import { productImages } from "@/lib/renders";
-import { getCategory, toArtInfo } from "@/lib/products";
+import { toArtInfo } from "@/lib/products";
 import { getProduct, getProducts, getRelated } from "@/lib/server/catalog";
+import { getCategory } from "@/lib/server/categories";
 import { formatPrice, site } from "@/lib/site";
 
 // Prerender every product at build time. Products added later in the admin
@@ -66,7 +67,7 @@ export default function ProductPage({ params }: PageProps<"/products/[slug]">) {
 async function ProductDetails({ params }: { params: PageProps<"/products/[slug]">["params"] }) {
   const product = await getProduct((await params).slug);
   if (!product) notFound();
-  const category = getCategory(product.category)!;
+  const category = await getCategory(product.category); // missing when hidden
   const onSale = product.compareAtPrice && product.compareAtPrice > product.price;
   const related = await getRelated(product, 8);
   const art = toArtInfo(product);
@@ -99,9 +100,13 @@ async function ProductDetails({ params }: { params: PageProps<"/products/[slug]"
       <nav aria-label="Breadcrumb" className="mb-4 text-[0.68rem] uppercase tracking-[0.16em] text-muted sm:mb-6">
         <Link href="/" className="inline-block py-1 hover:text-ink">Home</Link>
         <span className="mx-2">/</span>
-        <Link href={`/collections/${category.slug}`} className="inline-block py-1 hover:text-ink">{category.name}</Link>
-        <span className="mx-2 hidden sm:inline">/</span>
-        <span className="hidden text-ink sm:inline">{product.name}</span>
+        {category && (
+          <>
+            <Link href={`/collections/${category.slug}`} className="inline-block py-1 hover:text-ink">{category.name}</Link>
+            <span className="mx-2 hidden sm:inline">/</span>
+          </>
+        )}
+        <span className={`text-ink ${category ? "hidden sm:inline" : ""}`}>{product.name}</span>
       </nav>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-7 sm:gap-10 lg:grid-cols-[1.25fr_1fr] lg:gap-12 xl:gap-24">

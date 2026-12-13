@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Badge, PageTitle, pct, tableCls, theadCls } from "@/components/admin/ui";
 import { ProductArt } from "@/components/ProductArt";
-import { getCategory, toArtInfo } from "@/lib/products";
+import { toArtInfo } from "@/lib/products";
 import { requireAdmin } from "@/lib/server/auth";
 import { toAdminProduct } from "@/lib/server/catalog";
 import { collections } from "@/lib/server/db";
@@ -11,7 +11,8 @@ export const metadata = { title: "Products" };
 
 export default async function ProductsPage() {
   await requireAdmin();
-  const { products } = await collections();
+  const { products, categories } = await collections();
+  const names = new Map((await categories.find().toArray()).map((c) => [c.slug, c.name]));
   const list = (await products.find().sort({ createdAt: -1 }).toArray()).map(toAdminProduct);
 
   return (
@@ -41,13 +42,13 @@ export default async function ProductsPage() {
                       <span className="min-w-0">
                         {p.name}
                         <span className="block text-xs font-normal text-muted">
-                          {p.sku ?? getCategory(p.category)?.name}
+                          {p.sku ?? names.get(p.category) ?? p.category}
                           {!p.active && <span className="sm:hidden"> · Hidden</span>}
                         </span>
                       </span>
                     </Link>
                   </td>
-                  <td className="hidden p-3 lg:table-cell">{getCategory(p.category)?.name}</td>
+                  <td className="hidden p-3 lg:table-cell">{names.get(p.category) ?? p.category}</td>
                   <td className="hidden whitespace-nowrap p-3 text-muted md:table-cell">{p.costPrice != null ? formatCost(p.costPrice) : "—"}</td>
                   <td className="whitespace-nowrap p-3">
                     {formatPrice(p.price)}
