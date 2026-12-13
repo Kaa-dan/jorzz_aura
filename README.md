@@ -44,7 +44,7 @@ npm run dev
 2. Dashboard → Payment capture → **automatic** (orders are marked paid on `payment.captured`).
 3. Dashboard → Webhooks → `https://<domain>/api/razorpay/webhook`, events `payment.captured` and `order.paid`, secret → `RAZORPAY_WEBHOOK_SECRET`.
 
-Until keys are set, checkout offers cash on delivery only.
+Razorpay is currently switched off: set `razorpayEnabled: true` in `src/lib/site.ts` (and the keys above) to bring it back. Until then orders are saved as awaiting payment, stock is reserved, and you collect by Google Pay and mark them paid in the admin. The WhatsApp number and cash-on-delivery switch are in the same file.
 
 ## Deploy
 

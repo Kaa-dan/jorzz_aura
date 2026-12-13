@@ -10,7 +10,7 @@ export const defaultAnnouncements = [
   `Free shipping on orders over ${formatPrice(site.freeShippingThreshold)}`,
   "Anti-tarnish promise on every piece",
   "Gift-ready in our signature box",
-  "Cash on delivery available across India",
+  "Delivery across India",
 ];
 
 export type HeroBanner = {

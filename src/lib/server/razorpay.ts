@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { site } from "@/lib/site";
 
 // Razorpay over plain fetch: the Orders API plus signature checks is all we need.
 
@@ -11,7 +12,7 @@ function creds() {
 }
 
 export function razorpayEnabled() {
-  return !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
+  return site.razorpayEnabled && !!(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
 }
 
 export async function createRazorpayOrder(amountPaise: number, receipt: string, notes: Record<string, string>) {

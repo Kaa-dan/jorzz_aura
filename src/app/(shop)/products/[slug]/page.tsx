@@ -164,7 +164,7 @@ async function ProductDetails({ params }: { params: PageProps<"/products/[slug]"
             </Accordion>
             <Accordion title="Shipping & returns">
               Free shipping on orders over {formatPrice(site.freeShippingThreshold)}, otherwise {formatPrice(site.shippingFee)}.
-              Dispatched within 1–2 business days. Cash on delivery available. Easy 7-day returns on
+              Dispatched within 1–2 business days. Easy 7-day returns on
               unworn pieces in original packaging.
             </Accordion>
             <Accordion title="Gifting">

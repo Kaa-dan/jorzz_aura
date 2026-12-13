@@ -57,7 +57,8 @@ export async function findApplicableCoupon(rawCode: string, subtotal: number, ph
     const used = await orders.countDocuments({
       "coupon.code": code,
       "customer.phone": phone,
-      status: { $in: ["paid", "confirmed", "shipped", "delivered"] },
+      // Manual orders hold the coupon from the moment they are placed.
+      $or: [{ status: { $in: ["paid", "confirmed", "shipped", "delivered"] } }, { status: "pending_payment", paymentMethod: "manual" }],
     });
     if (used >= c.perCustomer) throw new CouponError(`You've already used ${code}.`);
   }

@@ -8,8 +8,13 @@ export const site = {
   locale: "en-IN",
   freeShippingThreshold: 999,
   shippingFee: 79,
-  codEnabled: true,
+  // How customers pay. "Manual" saves the order as awaiting payment; you then
+  // call or message the customer to collect it (Google Pay) and mark it paid.
+  manualPaymentEnabled: true,
+  razorpayEnabled: false, // also needs the RAZORPAY_* keys
+  codEnabled: false,
   codFee: 49, // extra charge for cash on delivery; set 0 to waive
+  whatsapp: "919074874541", // country code + number, digits only
   instagram: "https://instagram.com/",
   email: "hello@example.com",
 };
@@ -22,6 +27,11 @@ const formatter = new Intl.NumberFormat(site.locale, {
 
 export function formatPrice(amount: number) {
   return formatter.format(amount);
+}
+
+/** Opens a WhatsApp chat with a message ready to send. Defaults to the shop's number. */
+export function whatsappLink(message: string, to: string = site.whatsapp) {
+  return `https://wa.me/${to}?text=${encodeURIComponent(message)}`;
 }
 
 // The three promises the brand is built on. Shown on the home page,

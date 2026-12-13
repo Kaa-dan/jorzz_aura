@@ -179,7 +179,8 @@ export async function markPaid(razorpayOrderId: string, paymentId: string) {
   return current;
 }
 
-export async function confirmCodOrder(order: OrderDoc) {
+/** Reserves stock for orders that aren't paid online: cash on delivery and manual payment. */
+export async function reserveOrderStock(order: OrderDoc) {
   await commitStock(order);
 }
 

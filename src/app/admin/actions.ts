@@ -1,7 +1,7 @@
 "use server";
 
 import { ObjectId } from "mongodb";
-import { updateTag } from "next/cache";
+import { refresh, updateTag } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -700,5 +700,6 @@ export async function updateOrder(_prev: FormState, formData: FormData): Promise
   if (status === "cancelled" && before.status !== "cancelled" && before.stockCommitted) {
     if (await releaseStock(before, admin.email)) updateTag(PRODUCTS_TAG);
   }
+  refresh(); // show the new status, not "awaiting payment"
   return { error: undefined };
 }

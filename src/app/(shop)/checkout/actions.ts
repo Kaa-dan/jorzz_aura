@@ -6,7 +6,7 @@ import { z } from "zod";
 import { site } from "@/lib/site";
 import { collections, type OrderDoc } from "@/lib/server/db";
 import { CouponError, describeCoupon, discountFor, findApplicableCoupon } from "@/lib/server/coupons";
-import { CheckoutError, confirmCodOrder, markPaid, nextOrderNumber, quoteCart } from "@/lib/server/orders";
+import { CheckoutError, markPaid, nextOrderNumber, quoteCart, reserveOrderStock } from "@/lib/server/orders";
 import { createRazorpayOrder, razorpayEnabled, verifyPaymentSignature } from "@/lib/server/razorpay";
 
 const checkoutSchema = z.object({
@@ -35,7 +35,7 @@ const checkoutSchema = z.object({
     state: z.string().trim().min(2, "Enter your state.").max(60),
     pincode: z.string().trim().regex(/^[1-9]\d{5}$/, "Enter a valid 6-digit PIN code."),
   }),
-  method: z.enum(["razorpay", "cod"]),
+  method: z.enum(["razorpay", "cod", "manual"]),
   couponCode: z.string().trim().max(30).optional(),
 });
 
@@ -43,7 +43,7 @@ export type CheckoutInput = z.input<typeof checkoutSchema>;
 
 export type PlaceOrderResult =
   | { ok: false; error: string }
-  | { ok: true; method: "cod"; publicId: string }
+  | { ok: true; method: "cod" | "manual"; publicId: string }
   | {
       ok: true;
       method: "razorpay";
@@ -59,6 +59,7 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
   const data = parsed.data;
 
   if (data.method === "cod" && !site.codEnabled) return { ok: false, error: "Cash on delivery isn't available." };
+  if (data.method === "manual" && !site.manualPaymentEnabled) return { ok: false, error: "Please choose another way to pay." };
   if (data.method === "razorpay" && !razorpayEnabled()) {
     return { ok: false, error: "Online payment isn't available right now." };
   }
@@ -97,8 +98,8 @@ export async function placeOrder(input: CheckoutInput): Promise<PlaceOrderResult
 
     const { orders } = await collections();
     await orders.insertOne(order);
-    await confirmCodOrder(order);
-    return { ok: true, method: "cod", publicId: order.publicId };
+    await reserveOrderStock(order);
+    return { ok: true, method: data.method, publicId: order.publicId };
   } catch (err) {
     if (err instanceof CheckoutError) return { ok: false, error: err.message };
     console.error("placeOrder failed", err);
@@ -143,7 +144,7 @@ export async function checkCoupon(input: z.input<typeof couponCheckSchema>): Pro
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Enter a code." };
   try {
     // Price from the database, as placeOrder will.
-    const { subtotal } = await quoteCart(parsed.data.items, "cod");
+    const { subtotal } = await quoteCart(parsed.data.items, "manual");
     const c = await findApplicableCoupon(parsed.data.code, subtotal);
     return {
       ok: true,

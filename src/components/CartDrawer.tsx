@@ -123,7 +123,7 @@ export function CartDrawer({ suggestions = [] }: { suggestions?: Suggestion[] })
                 <span>Subtotal</span>
                 <span>{formatPrice(subtotal)}</span>
               </div>
-              <p className="text-xs text-muted">Shipping calculated at checkout. UPI, cards and cash on delivery.</p>
+              <p className="text-xs text-muted">Shipping calculated at checkout. Pay by Google Pay after you order.</p>
               <Link href="/checkout" className="btn btn-dark w-full" onClick={close}>
                 <Icon name="lock" className="h-4 w-4" /> Checkout
               </Link>

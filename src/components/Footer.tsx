@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { getCategoryLinks } from "@/lib/server/categories";
-import { site } from "@/lib/site";
+import { site, whatsappLink } from "@/lib/site";
 import { Icon } from "./Icon";
 import { Newsletter } from "./Newsletter";
 
@@ -36,7 +36,7 @@ export async function Footer() {
             <ul className="mt-6 space-y-3 text-sm text-ivory/75 sm:mt-8">
               <li className="flex items-center gap-3"><Icon name="shield" className="h-4 w-4 text-gold" /> Anti-tarnish promise</li>
               <li className="flex items-center gap-3"><Icon name="return" className="h-4 w-4 text-gold" /> Easy 7-day returns</li>
-              <li className="flex items-center gap-3"><Icon name="lock" className="h-4 w-4 text-gold" /> Secure checkout by Razorpay</li>
+              <li className="flex items-center gap-3"><Icon name="lock" className="h-4 w-4 text-gold" /> Order now, pay by Google Pay</li>
             </ul>
           </div>
           <div>
@@ -61,6 +61,7 @@ export async function Footer() {
             <ul className="mt-3 text-sm sm:mt-4">
               <li><Link href="/care" className={link}>Care guide &amp; FAQ</Link></li>
               <li><Link href="/about" className={link}>Our story</Link></li>
+              <li><a href={whatsappLink(`Hi ${site.name}, I have a question.`)} className={link} target="_blank" rel="noopener noreferrer">Chat on WhatsApp</a></li>
               <li><a href={`mailto:${site.email}`} className={link}>Contact us</a></li>
               <li><a href={site.instagram} className={link} rel="noopener">Instagram</a></li>
             </ul>
@@ -69,7 +70,7 @@ export async function Footer() {
         <div className="border-t border-ivory/10">
           <div className="pb-safe mx-auto flex max-w-[90rem] flex-col gap-3 px-5 pt-6 text-xs text-ivory/50 sm:flex-row sm:items-center sm:justify-between sm:px-8 sm:pb-6">
             <p>© {site.name}. All rights reserved.</p>
-            <p className="tracking-[0.12em]">UPI · Cards · Netbanking · Wallets · Cash on delivery</p>
+            <p className="tracking-[0.12em]">Pay by Google Pay</p>
           </div>
         </div>
       </div>

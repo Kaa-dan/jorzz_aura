@@ -69,7 +69,7 @@ export type CategoryDoc = {
 };
 
 export type OrderStatus =
-  | "pending_payment" // Razorpay order created, waiting for payment
+  | "pending_payment" // placed, waiting for payment (Razorpay, or collected by hand)
   | "paid" // prepaid, payment verified
   | "confirmed" // cash on delivery, placed
   | "shipped"
@@ -101,7 +101,8 @@ export type OrderDoc = {
   total: number;
   customer: { name: string; email: string; phone: string };
   address: { line1: string; line2?: string; city: string; state: string; pincode: string };
-  paymentMethod: "razorpay" | "cod";
+  /** "manual": you collect payment yourself, e.g. by Google Pay. */
+  paymentMethod: "razorpay" | "cod" | "manual";
   status: OrderStatus;
   razorpay?: { orderId: string; paymentId?: string };
   tracking?: { carrier?: string; number?: string };

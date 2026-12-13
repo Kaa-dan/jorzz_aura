@@ -5,7 +5,7 @@ import { OrderUpdateForm } from "@/components/admin/OrderUpdateForm";
 import { formatDate, PageTitle, StatusBadge } from "@/components/admin/ui";
 import { requireAdmin } from "@/lib/server/auth";
 import { collections } from "@/lib/server/db";
-import { formatPrice } from "@/lib/site";
+import { formatPrice, site, whatsappLink } from "@/lib/site";
 
 export const metadata = { title: "Order" };
 
@@ -16,6 +16,9 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/orde
   const { orders } = await collections();
   const o = await orders.findOne({ _id: new ObjectId(id) });
   if (!o) notFound();
+
+  const awaiting = o.paymentMethod === "manual" && o.status === "pending_payment";
+  const message = `Hi ${o.customer.name.split(" ")[0]}, this is ${site.name} about your order ${o.number}.${awaiting ? ` The total is ${formatPrice(o.total)}. Please pay by Google Pay to confirm your order.` : ""}`;
 
   return (
     <>
@@ -64,6 +67,10 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/orde
               {o.customer.name}<br />
               <a href={`tel:${o.customer.phone}`} className="underline">{o.customer.phone}</a><br />
               <a href={`mailto:${o.customer.email}`} className="underline">{o.customer.email}</a>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <a href={`tel:+91${o.customer.phone}`} className="btn btn-outline px-4">Call</a>
+                <a href={whatsappLink(message, `91${o.customer.phone}`)} target="_blank" rel="noopener noreferrer" className="btn btn-outline px-4">WhatsApp</a>
+              </div>
             </div>
             <div className="border border-line bg-white p-5 text-sm leading-relaxed sm:p-6">
               <h2 className="mb-3 font-serif text-2xl">Ship to</h2>
@@ -74,7 +81,8 @@ export default async function OrderDetailPage({ params }: PageProps<"/admin/orde
           </section>
           <section className="border border-line bg-white p-5 text-sm sm:p-6">
             <h2 className="mb-3 font-serif text-2xl">Payment</h2>
-            <p>{o.paymentMethod === "cod" ? "Cash on delivery" : "Razorpay"}</p>
+            <p>{o.paymentMethod === "cod" ? "Cash on delivery" : o.paymentMethod === "manual" ? "Google Pay, collected by you" : "Razorpay"}</p>
+            {awaiting && <p className="mt-2 bg-amber-50 px-3 py-2 text-amber-900">Awaiting {formatPrice(o.total)}. Once you receive it, set the status to “paid”. The items are already reserved; cancel the order to put them back in stock.</p>}
             {o.razorpay && (
               <p className="mt-1 break-all font-mono text-xs text-muted">
                 order {o.razorpay.orderId}{o.razorpay.paymentId && <> · payment {o.razorpay.paymentId}</>}

@@ -9,10 +9,10 @@ export const metadata = { title: "Orders" };
 
 const filters: { key: string; label: string; query: Filter<OrderDoc> }[] = [
   { key: "all", label: "All", query: {} },
+  { key: "pending_payment", label: "Awaiting payment", query: { status: "pending_payment" } },
   { key: "to_ship", label: "To ship", query: { status: { $in: ["paid", "confirmed"] } } },
   { key: "shipped", label: "Shipped", query: { status: "shipped" } },
   { key: "delivered", label: "Delivered", query: { status: "delivered" } },
-  { key: "pending_payment", label: "Unpaid", query: { status: "pending_payment" } },
   { key: "cancelled", label: "Cancelled", query: { status: "cancelled" } },
 ];
 
@@ -66,7 +66,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/admin/ord
               </td>
               <td className="hidden p-3 text-muted md:table-cell">{formatDate(o.createdAt)}</td>
               <td className="p-3">{o.customer.name}<span className="block text-xs text-muted">{o.customer.phone}</span></td>
-              <td className="hidden p-3 text-xs uppercase lg:table-cell">{o.paymentMethod === "cod" ? "COD" : "Online"}</td>
+              <td className="hidden p-3 text-xs uppercase lg:table-cell">{o.paymentMethod === "cod" ? "COD" : o.paymentMethod === "manual" ? "Google Pay" : "Online"}</td>
               <td className="hidden p-3 sm:table-cell"><StatusBadge status={o.status} />{o.stockIssue && <span className="ml-2 text-xs text-red-700">stock issue</span>}</td>
               <td className="whitespace-nowrap p-3 text-right align-top">
                 {formatPrice(o.total)}

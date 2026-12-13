@@ -30,10 +30,10 @@ function loadRazorpay() {
 
 const input = "w-full border border-line bg-white px-4 py-3 text-sm outline-none focus:border-gold-dark";
 
-export function CheckoutForm({ onlineEnabled, codEnabled }: { onlineEnabled: boolean; codEnabled: boolean }) {
+export function CheckoutForm({ onlineEnabled, codEnabled, manualEnabled }: { onlineEnabled: boolean; codEnabled: boolean; manualEnabled: boolean }) {
   const { lines, subtotal } = useCart();
   const router = useRouter();
-  const [method, setMethod] = useState<"razorpay" | "cod">(onlineEnabled ? "razorpay" : "cod");
+  const [method, setMethod] = useState<"razorpay" | "cod" | "manual">(onlineEnabled ? "razorpay" : codEnabled ? "cod" : "manual");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -119,7 +119,7 @@ export function CheckoutForm({ onlineEnabled, codEnabled }: { onlineEnabled: boo
         setBusy(false);
         return;
       }
-      if (res.method === "cod") {
+      if (res.method !== "razorpay") {
         clearCart();
         router.push(`/orders/${res.publicId}`);
         return;
@@ -213,6 +213,22 @@ export function CheckoutForm({ onlineEnabled, codEnabled }: { onlineEnabled: boo
                 </span>
               </label>
             )}
+            {manualEnabled && (onlineEnabled || codEnabled ? (
+              <label className={`flex cursor-pointer items-center gap-3 border p-4 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-gold ${method === "manual" ? "border-ink" : "border-line"}`}>
+                <input type="radio" name="method" checked={method === "manual"} onChange={() => setMethod("manual")} />
+                <span>
+                  <span className="block text-sm font-medium">Google Pay</span>
+                  <span className="block text-xs text-muted">We call or message you to take payment</span>
+                </span>
+              </label>
+            ) : (
+              <div className="border border-line p-4">
+                <p className="text-sm font-medium">No payment needed now</p>
+                <p className="mt-1 text-sm leading-relaxed text-muted">
+                  Place your order and we&apos;ll call or WhatsApp you on your mobile number to take payment by Google Pay. Your order is confirmed once you&apos;ve paid.
+                </p>
+              </div>
+            ))}
           </div>
         </fieldset>
       </div>
@@ -276,8 +292,8 @@ export function CheckoutForm({ onlineEnabled, codEnabled }: { onlineEnabled: boo
           </div>
         </dl>
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-        <button type="submit" disabled={busy || (!onlineEnabled && !codEnabled)} className="btn btn-dark w-full disabled:opacity-60">
-          {busy ? "Please wait…" : method === "cod" ? "Place order" : "Pay now"}
+        <button type="submit" disabled={busy || (!onlineEnabled && !codEnabled && !manualEnabled)} className="btn btn-dark w-full disabled:opacity-60">
+          {busy ? "Please wait…" : method === "razorpay" ? "Pay now" : "Place order"}
         </button>
         <p className="text-xs text-muted">Prices and stock are confirmed when you place the order.</p>
       </aside>
