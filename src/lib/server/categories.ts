@@ -9,7 +9,7 @@ export const CATEGORIES_TAG = "categories";
 /** Visible categories in the admin's order. Cached; admin edits call updateTag(CATEGORIES_TAG). */
 export async function getCategories(): Promise<Category[]> {
   "use cache";
-  cacheLife("hours");
+  cacheLife({ stale: 300, revalidate: 3600, expire: 60 * 60 * 24 * 30 });
   cacheTag(CATEGORIES_TAG);
   const { categories } = await collections();
   const docs = await categories.find({ active: true }).sort({ position: 1, createdAt: 1 }).toArray();

@@ -107,12 +107,14 @@ function Piece({ product, id }: { product: ProductArtInfo; id: string }) {
 export function ProductArt({
   product,
   variant = 0,
-  priority = false,
+  preload = false,
+  fetchPriority,
   sizes = "(min-width: 1024px) 25vw, 50vw",
 }: {
   product: ProductArtInfo;
   variant?: number;
-  priority?: boolean;
+  preload?: boolean;
+  fetchPriority?: "high" | "low";
   sizes?: string;
 }) {
   // Photo or studio render first; the drawn artwork is the last resort.
@@ -125,7 +127,8 @@ export function ProductArt({
         alt={variant ? `${product.name}, detail` : product.name}
         fill
         sizes={sizes}
-        priority={priority}
+        preload={preload}
+        fetchPriority={fetchPriority}
         className="object-cover"
       />
     );

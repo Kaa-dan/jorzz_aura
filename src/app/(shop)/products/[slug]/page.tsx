@@ -90,8 +90,9 @@ async function ProductDetails({ params }: { params: PageProps<"/products/[slug]"
   };
 
   const slides = Array.from({ length: photos || 3 }, (_, n) => (
-    <ProductArt key={n} product={product} variant={n} priority={n === 0} sizes="(min-width: 1024px) 50vw, 100vw" />
+    <ProductArt key={n} product={product} variant={n} preload={n === 0} fetchPriority={n === 0 ? "high" : "low"} sizes="(min-width: 1024px) 50vw, 100vw" />
   ));
+  const thumbs = slides.map((_, n) => <ProductArt key={n} product={product} variant={n} sizes="80px" />);
 
   return (
     <div className="mx-auto max-w-[90rem] px-5 pb-10 pt-6 sm:px-8">
@@ -110,7 +111,7 @@ async function ProductDetails({ params }: { params: PageProps<"/products/[slug]"
       </nav>
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-7 sm:gap-10 lg:grid-cols-[1.25fr_1fr] lg:gap-12 xl:gap-24">
-        <Gallery slides={slides} label={product.name} />
+        <Gallery slides={slides} thumbs={thumbs} label={product.name} />
 
         <div className="mx-auto w-full max-w-2xl lg:sticky lg:top-24 lg:mx-0 lg:max-w-none lg:self-start lg:pt-4">
           <div className="flex flex-wrap gap-2">

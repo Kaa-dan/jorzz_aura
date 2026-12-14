@@ -27,12 +27,12 @@ export type HeroBanner = {
 
 /**
  * Banners, announcement messages and featured offers for the storefront.
- * Cached for a few minutes so scheduled banners and offers switch on time;
- * admin edits refresh it at once through CONTENT_TAG.
+ * Refreshed in the background every 15 minutes, so scheduled banners and offers
+ * can switch a little late (checkout always re-checks coupons). Admin edits refresh it at once through CONTENT_TAG.
  */
 export async function getStorefrontContent() {
   "use cache";
-  cacheLife("minutes");
+  cacheLife({ stale: 300, revalidate: 900, expire: 60 * 60 * 24 * 30 });
   cacheTag(CONTENT_TAG);
   const { banners, settings, coupons } = await collections();
   const now = new Date();

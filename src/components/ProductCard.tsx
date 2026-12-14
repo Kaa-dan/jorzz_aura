@@ -12,7 +12,7 @@ const stoneLabel: Record<string, string> = {
   ruby: "Ruby",
 };
 
-export function ProductCard({ product, priority = false }: { product: Product; priority?: boolean }) {
+export function ProductCard({ product, preload = false }: { product: Product; preload?: boolean }) {
   const onSale = product.compareAtPrice && product.compareAtPrice > product.price;
   const hasAlt = productImages(product).length > 1;
   const soldOut = product.stock <= 0;
@@ -31,11 +31,12 @@ export function ProductCard({ product, priority = false }: { product: Product; p
       <div className="img-fade relative aspect-[4/5] overflow-hidden bg-cream">
         <Link href={`/products/${product.slug}`} className="absolute inset-0" tabIndex={-1} aria-hidden>
           <div className="relative h-full w-full transition-transform duration-[1.2s] ease-[var(--ease-lux)] group-hover:scale-[1.04]">
-            <ProductArt product={product} priority={priority} />
+            <ProductArt product={product} preload={preload} />
           </div>
+          {/* Not displayed on touch screens, so phones never download it */}
           {hasAlt && (
-            <div className="absolute inset-0 opacity-0 transition-opacity duration-700 ease-[var(--ease-lux)] group-hover:opacity-100">
-              <ProductArt product={product} variant={1} />
+            <div className="absolute inset-0 hidden opacity-0 transition-opacity duration-700 ease-[var(--ease-lux)] group-hover:opacity-100 [@media(hover:hover)]:block">
+              <ProductArt product={product} variant={1} fetchPriority="low" />
             </div>
           )}
         </Link>
@@ -78,7 +79,7 @@ export function ProductGrid({ products, cols = 4 }: { products: Product[]; cols?
   return (
     <div className={`grid grid-cols-2 gap-x-3 gap-y-10 sm:gap-x-6 sm:gap-y-12 md:grid-cols-3 ${lg}`}>
       {products.map((p, i) => (
-        <ProductCard key={p.slug} product={p} priority={i < 4} />
+        <ProductCard key={p.slug} product={p} preload={i < 2} />
       ))}
     </div>
   );

@@ -1,10 +1,23 @@
 "use client";
 
-import Image from "next/image";
+import { getImageProps } from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { HeroBanner } from "@/lib/server/content";
 import { Icon } from "./Icon";
+
+/** Phones get the portrait crop, larger screens the wide one. A <picture> downloads only the one it shows. */
+function BannerImage({ banner, first }: { banner: HeroBanner; first: boolean }) {
+  const common = { alt: "", fill: true, sizes: "100vw", loading: first ? "eager" : "lazy", fetchPriority: first ? "high" : undefined } as const;
+  const { props: wide } = getImageProps({ ...common, src: banner.image });
+  const { props: phone } = getImageProps({ ...common, src: banner.mobileImage ?? banner.image });
+  return (
+    <picture>
+      <source media="(min-width: 640px)" srcSet={wide.srcSet} sizes="100vw" />
+      <img {...phone} alt="" className="object-cover" />
+    </picture>
+  );
+}
 
 /** Home page slides managed in the admin (Storefront → Banners). Swipe on touch, arrows and dots elsewhere. */
 export function HeroBanners({ banners }: { banners: HeroBanner[] }) {
@@ -53,8 +66,7 @@ export function HeroBanners({ banners }: { banners: HeroBanner[] }) {
               aria-label={`${n + 1} of ${banners.length}`}
               aria-hidden={many && n !== i}
             >
-              <Image src={b.mobileImage ?? b.image} alt="" fill priority={n === 0} sizes="100vw" className="object-cover sm:hidden" />
-              <Image src={b.image} alt="" fill priority={n === 0} sizes="100vw" className="hidden object-cover sm:block" />
+              <BannerImage banner={b} first={n === 0} />
               {/* Keeps the text readable on any photo */}
               <div
                 className={`absolute inset-0 bg-gradient-to-t sm:bg-gradient-to-r ${

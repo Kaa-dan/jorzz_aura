@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { moveBanner, toggleBanner } from "@/app/admin/actions";
 import { AnnouncementsForm } from "@/components/admin/StorefrontForms";
@@ -32,8 +33,7 @@ export default async function StorefrontPage() {
                 return (
                   <li key={id} className="flex flex-wrap items-center gap-3 py-3 sm:flex-nowrap sm:gap-4">
                     <Link href={`/admin/storefront/banners/${id}`} className="relative block aspect-[2/1] w-32 shrink-0 overflow-hidden bg-cream sm:w-40">
-                      {/* eslint-disable-next-line @next/next/no-img-element -- admin thumbnail */}
-                      <img src={b.image} alt="" className="h-full w-full object-cover" />
+                      <Image src={b.image} alt="" fill sizes="160px" className="object-cover" />
                     </Link>
                     <div className="min-w-0 flex-1">
                       <Link href={`/admin/storefront/banners/${id}`} className="font-serif text-lg leading-tight hover:underline">{b.title}</Link>

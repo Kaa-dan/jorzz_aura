@@ -4,9 +4,10 @@ import { useRef, useState } from "react";
 
 /**
  * Product gallery. Desktop: thumbnails beside a main image that zooms under
- * the cursor. Mobile: swipeable slides with dots.
+ * the cursor. Mobile: swipeable slides with dots. `thumbs` are small versions
+ * of `slides`, in the same order.
  */
-export function Gallery({ slides, label }: { slides: React.ReactNode[]; label: string }) {
+export function Gallery({ slides, thumbs, label }: { slides: React.ReactNode[]; thumbs: React.ReactNode[]; label: string }) {
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState<{ x: number; y: number } | null>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -53,7 +54,7 @@ export function Gallery({ slides, label }: { slides: React.ReactNode[]; label: s
       {/* Desktop */}
       <div className="hidden gap-4 lg:grid lg:grid-cols-[5rem_1fr]">
         <ul className="space-y-3">
-          {slides.map((s, n) => (
+          {thumbs.map((t, n) => (
             <li key={n}>
               <button
                 type="button"
@@ -63,7 +64,7 @@ export function Gallery({ slides, label }: { slides: React.ReactNode[]; label: s
                 aria-label={`Show image ${n + 1}`}
                 aria-current={i === n}
               >
-                {s}
+                {t}
               </button>
             </li>
           ))}

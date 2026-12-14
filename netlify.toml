@@ -1,0 +1,16 @@
+# Build settings live in the Netlify UI. These files keep their names when they
+# change, so browsers may reuse them for a day before checking again.
+[[headers]]
+  for = "/renders/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
+
+[[headers]]
+  for = "/brand/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"
+
+[[headers]]
+  for = "/tryon/*"
+  [headers.values]
+    Cache-Control = "public, max-age=86400, stale-while-revalidate=604800"

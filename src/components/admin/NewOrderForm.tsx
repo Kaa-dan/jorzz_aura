@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
@@ -137,8 +138,7 @@ function OrderForm({ products, onSaved }: { products: PickProduct[]; onSaved: (i
             {found.map((p) => (
               <li key={p.slug} className="flex flex-wrap items-center gap-3 py-2.5">
                 <span className="relative block h-14 w-11 shrink-0 overflow-hidden bg-cream">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- admin thumbnail */}
-                  {p.image && <img src={p.image} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                  {p.image && <Image src={p.image} alt="" fill sizes="44px" className="object-cover" />}
                 </span>
                 <span className="min-w-0 flex-1 text-sm">
                   <span className="font-medium">{p.name}</span> {p.hidden && <Badge>Not on website</Badge>}

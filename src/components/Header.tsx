@@ -25,7 +25,7 @@ export function Logo({ className = "" }: { className?: string }) {
         alt=""
         width={48}
         height={48}
-        priority
+        preload
         className="h-7 w-7 shrink-0 rounded-full ring-1 ring-gold/40 min-[360px]:h-8 min-[360px]:w-8 min-[400px]:h-9 min-[400px]:w-9 sm:h-11 sm:w-11"
       />
       <span>

@@ -51,7 +51,8 @@ export function toAdminProduct(doc: ProductDoc): AdminProduct {
 /** All active products. Cached and shared by every storefront page; admin edits call updateTag(PRODUCTS_TAG). */
 export async function getProducts(): Promise<Product[]> {
   "use cache";
-  cacheLife("hours");
+  // Long expiry: after a quiet spell visitors get the saved page while it refreshes.
+  cacheLife({ stale: 300, revalidate: 3600, expire: 60 * 60 * 24 * 30 });
   cacheTag(PRODUCTS_TAG);
   const { products } = await collections();
   const docs = await products.find({ active: { $ne: false } }).sort({ createdAt: 1, _id: 1 }).toArray();

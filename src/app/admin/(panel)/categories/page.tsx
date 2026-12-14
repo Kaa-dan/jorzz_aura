@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { moveCategory, toggleCategory } from "@/app/admin/actions";
 import { ProductArt } from "@/components/ProductArt";
@@ -34,8 +35,7 @@ export default async function CategoriesPage() {
                 <li key={id} className="flex flex-wrap items-center gap-3 py-3 sm:flex-nowrap sm:gap-4">
                   <Link href={`/admin/categories/${id}`} tabIndex={-1} aria-hidden className="relative block h-20 w-16 shrink-0 overflow-hidden bg-cream">
                     {c.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element -- admin thumbnail
-                      <img src={c.image} alt="" className="h-full w-full object-cover" />
+                      <Image src={c.image} alt="" fill sizes="64px" className="object-cover" />
                     ) : (
                       cover && <ProductArt product={{ ...toArtInfo(cover), images: cover.images }} sizes="64px" />
                     )}

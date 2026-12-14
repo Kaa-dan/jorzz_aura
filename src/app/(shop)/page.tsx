@@ -57,7 +57,8 @@ export default async function Home() {
             src="/renders/hero.webp"
             alt="Gold crescent necklace, pearl ring, huggie hoops and halo ring on a warm backdrop"
             fill
-            priority
+            preload
+            fetchPriority="high"
             sizes="100vw"
             className="object-cover object-[80%_50%] lg:object-center"
           />
